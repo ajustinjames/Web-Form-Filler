@@ -74,4 +74,4 @@ function getSetsForCurrentUrl(url, callback) {
     });
 }
 
-if (typeof module !== 'undefined') module.exports = { fits, getAllSets, getSetsForCurrentUrl, FILTER_BY_DOMAIN, FILTER_BY_PATH, FILTER_BY_FULL, FILTER_KEY };
+if (typeof module !== 'undefined') module.exports = { fits, isSet, getAllSets, getSetsForCurrentUrl, FILTER_BY_DOMAIN, FILTER_BY_PATH, FILTER_BY_FULL, FILTER_KEY };

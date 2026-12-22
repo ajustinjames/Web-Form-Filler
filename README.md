@@ -42,11 +42,11 @@ To use the extension on local files, open its details on `chrome://extensions` a
 
 Chrome identifies an unpacked extension by its folder, and saved sets belong to that identity. To keep your sets, **replace the files in the folder you loaded before** and click the reload icon on `chrome://extensions`, then reload open pages. Loading a different folder adds a second copy without your sets, and removing the old copy deletes them.
 
-Export important sets before you upgrade.
+Export important sets before you upgrade. From 3.1.0 on, saved values are encrypted, so earlier versions cannot restore them. To go back, export your sets first.
 
 ## Usage
 
-**Save.** Fill in a form, open the popup and click "Save form". The new set is named after the site and time. Hidden fields, buttons and file inputs are not saved. Password fields are saved (see [Privacy](#privacy)).
+**Save.** Fill in a form, open the popup and click "Save form". The new set is named after the site and time. Hidden fields, buttons and file inputs are not saved. Password fields are saved (see [Privacy](#privacy)). Before the first save, the extension explains what it stores and asks you to agree.
 
 **Restore.** Click the restore icon next to a set. Disabled and readonly fields are left as they are.
 
@@ -86,9 +86,11 @@ For example, `user{randomNumber:4}@example.com` gives an address with four rando
 
 ## Privacy
 
-- Saved values, **including passwords**, are stored **unencrypted** in your browser profile. Anyone with access to the profile can read them. Do not save passwords or other secrets you cannot afford to expose.
-- Saved values are used only to fill forms at your request and are not shared with anyone.
-- Nothing is sent to any server. There is no analytics or tracking.
+- What you save stays in your browser. Nothing is sent to any server, and there is no analytics or tracking.
+- Saved values, **including passwords**, are encrypted, but the key is stored in the same browser profile. Anyone who can open or copy the profile can still read them. Do not save secrets you cannot afford to expose.
+- Names, page URLs and hotkeys are not encrypted, and neither are exported sets.
+
+See the [privacy policy](PRIVACY.md) for details.
 
 ## Development
 
@@ -111,6 +113,7 @@ npm run package       # dist/web-form-filler-<version>.zip
 | `javascripts/content_script.js`, `javascripts/form_data.js` | Saving, filling and hotkeys on the page |
 | `javascripts/background.js` | Service worker |
 | `javascripts/utils.js` | URL matching |
+| `javascripts/encryption.js` | Encryption of saved values |
 | `vendor/` | Hardline design tokens and fonts, copied by `scripts/vendor.js` |
 | `store/` | Generated Chrome Web Store pictures |
 | `scripts/release.js` | Versioning and packaging |

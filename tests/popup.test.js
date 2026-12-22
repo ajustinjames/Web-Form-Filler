@@ -3,8 +3,9 @@ import { createRequire } from 'module';
 import { createAsyncChromeMock } from './helpers/chrome-mock.js';
 const require = createRequire(import.meta.url);
 
-// popup.html loads utils.js first, which makes its functions global
-Object.assign(globalThis, require('../javascripts/utils.js'));
+// popup.html loads these first, which makes their functions global
+const encryption = require('../javascripts/encryption.js');
+Object.assign(globalThis, require('../javascripts/utils.js'), encryption);
 
 const {
     init, refreshSetsList, updateSet, sortBy, findImportProblem, isMatchableUrl, getRandomStorageId,
@@ -30,10 +31,32 @@ const cell = (key, className) => $(`tr[data-key="${key}"] td.${className}`);
 const names = () => [...document.querySelectorAll('td.setName')].map((td) => td.textContent);
 const isVisible = (selector) => !$(selector).closest('[hidden]');
 const errorText = () => (isVisible('#error') ? $('#error').textContent : null);
-const stored = () => chrome.storageData;
 
-// Lets all pending storage calls finish
-const settle = () => vi.advanceTimersByTimeAsync(200);
+// Stored sets with their values decrypted, and the filter
+const stored = () => decrypted;
+let decrypted;
+
+async function readStored() {
+    const items = { ...chrome.storageData };
+    const key = items.encryptionKey && await encryption.importKey(items.encryptionKey);
+    delete items.encryptionKey;
+    delete items.consent;
+    for (const [id, item] of Object.entries(items)) {
+        // A damaged set stays as it is
+        if (item.encrypted) items[id] = await encryption.decryptSet(key, item).catch(() => item);
+    }
+    return items;
+}
+
+// Lets all pending storage calls finish. Encryption takes real time, storage fake time.
+const realTimeout = globalThis.setTimeout;
+async function settle() {
+    for (let i = 0; i < 25; i++) {
+        await vi.advanceTimersByTimeAsync(8);
+        await new Promise((resolve) => realTimeout(resolve, 0));
+    }
+    decrypted = await readStored();
+}
 
 async function click(target) {
     (typeof target === 'string' ? $(target) : target).click();
@@ -53,8 +76,8 @@ function type(input, value) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
-async function openPopup(storageData, tabs = [{ id: 7, url: PAGE_URL }]) {
-    globalThis.chrome = createAsyncChromeMock(storageData);
+async function openPopup(storageData, tabs = [{ id: 7, url: PAGE_URL }], consent = '2026-01-01') {
+    globalThis.chrome = createAsyncChromeMock({ ...storageData, ...(consent && { consent }) });
     chrome.tabs.query = vi.fn((options, cb) => cb(tabs));
     document.body.innerHTML = popupBody;
     init();
@@ -74,6 +97,8 @@ beforeEach(() => {
     vi.stubGlobal('close', vi.fn());
     vi.stubGlobal('confirm', vi.fn(() => true));
     vi.stubGlobal('prompt', vi.fn());
+    // happy-dom has no locks
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: vi.fn((_name, callback) => callback()) } });
 });
 
 afterEach(() => {
@@ -398,7 +423,7 @@ describe('name editor', () => {
         type(input, 'Ne');
         type(input, 'New');
         await vi.advanceTimersByTimeAsync(20); // just the time that the three writes take
-        expect(stored().set_a).toEqual({ ...twoSets().set_a, name: 'New' });
+        expect(chrome.storageData.set_a.name).toBe('New');
         expect(cell('set_a', 'setName').querySelector('input')).toBe(input);
     });
 
@@ -637,5 +662,108 @@ describe('getRandomStorageId()', () => {
         const ids = Array.from({ length: 20 }, getRandomStorageId);
         expect(new Set(ids).size).toBe(20);
         for (const id of ids) expect(id).toMatch(/^set_/);
+    });
+});
+
+describe('consent', () => {
+    beforeEach(async () => {
+        await openPopup({}, undefined, null);
+        respondWith({ content: '{"user":"bob"}' });
+        await click('#store');
+    });
+
+    it('is asked for before the page is read or anything is stored', async () => {
+        expect(isVisible('#consentBlock')).toBe(true);
+        expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
+        expect(chrome.storageData).toEqual({});
+
+        await click('#btnConsentCancel');
+        expect(chrome.storageData).toEqual({});
+    });
+
+    it('continues saving once given, and is not asked for again', async () => {
+        await click('#btnConsent');
+        await click('#store');
+        expect(isVisible('#consentBlock')).toBe(false);
+        expect(names()).toHaveLength(2);
+    });
+
+    it('is needed for an import as well', async () => {
+        await click('#btnConsentCancel');
+        await click('#import');
+        $('#txtImportFormJson').value = JSON.stringify(createSet());
+        await click('#btnImportSave');
+        expect(isVisible('#consentBlock')).toBe(true);
+        expect(chrome.storageData).toEqual({});
+        await click('#btnConsent');
+        expect(names()).toEqual(['A']);
+    });
+});
+
+const SECRET = 'hunter2-secret';
+const secretSet = (changes) => createSet({ content: JSON.stringify({ pw: SECRET }), ...changes });
+const rawStorage = () => JSON.stringify(chrome.storageData);
+
+describe('encryption', () => {
+    it('encrypts the sets of earlier versions and keeps everything else', async () => {
+        const old = { set_a: secretSet({ hotkey: 'ctrl+1' }), 12345: secretSet({ name: 'B' }) };
+        await openPopup({ filter: 'path', ...old });
+        expect(rawStorage()).not.toContain(SECRET);
+        expect(chrome.storageData.set_a).not.toHaveProperty('content');
+        expect(stored()).toEqual({ filter: 'path', ...old });
+    });
+
+    it('leaves the old sets alone when they cannot be written', async () => {
+        const old = { set_a: secretSet(), encryptionKey: encryption.createKeyText() };
+        globalThis.chrome = createAsyncChromeMock(old);
+        document.body.innerHTML = popupBody;
+        chrome.failNext('set', 'quota exceeded');
+        init();
+        await settle();
+        expect(chrome.storageData).toEqual(old);
+        expect(errorText()).toContain('Storage full');
+    });
+
+    it('uses the key that another popup made in the meantime', async () => {
+        await openPopup({});
+        const other = encryption.createKeyText();
+        navigator.locks.request.mockImplementationOnce((_name, callback) => {
+            chrome.storageData.encryptionKey = other;
+            return callback();
+        });
+        respondWith({ content: '{"user":"bob"}' });
+        await click('#store');
+        expect(chrome.storageData.encryptionKey).toBe(other);
+        expect(Object.values(stored())[0].content).toBe('{"user":"bob"}');
+    });
+
+    it('does not encrypt a rename or hotkey change again', async () => {
+        await openPopup(twoSets());
+        const before = chrome.storageData.set_a.encrypted;
+        await clickCell('set_a', 'setName');
+        type($('.txtSetName'), 'Renamed');
+        await settle();
+        expect(chrome.storageData.set_a.encrypted).toEqual(before);
+        expect(stored().set_a).toEqual({ ...twoSets().set_a, name: 'Renamed' });
+    });
+
+    it('stores new sets encrypted, each with its own IV', async () => {
+        await openPopup({});
+        respondWith({ content: JSON.stringify({ pw: SECRET }) });
+        await click('#store');
+        await click('#store');
+        expect(rawStorage()).not.toContain(SECRET);
+        const [first, second] = Object.values(chrome.storageData).filter((item) => item.encrypted);
+        expect(first.encrypted.iv).not.toBe(second.encrypted.iv);
+        expect(first.encrypted.data).not.toBe(second.encrypted.data);
+    });
+
+    it('reports a damaged set instead of filling it', async () => {
+        await openPopup(twoSets());
+        chrome.storageData.set_a.encrypted.data = chrome.storageData.set_b.encrypted.data;
+        respondWith({});
+        await clickCell('set_a', 'restore');
+        expect(errorText()).toContain('damaged');
+        expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
     });
 });

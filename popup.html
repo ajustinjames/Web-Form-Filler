@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="vendor/hardline/tokens-dark.css">
     <link rel="stylesheet" href="popup.css">
     <script src="javascripts/utils.js"></script>
+    <script src="javascripts/encryption.js"></script>
     <script src="javascripts/popup.js"></script>
 </head>
 <body>
@@ -26,9 +27,19 @@
             <li><a href="#" class="filter" id="path"><i></i> Filter by path</a></li>
             <li><a href="#" class="filter" id="full"><i></i> Filter by full URL</a></li>
             <li class="divider"></li>
+            <li><a href="https://github.com/ajustinjames/Web-Form-Filler/blob/master/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy</a></li>
             <li><a href="https://github.com/ajustinjames/Web-Form-Filler/issues/" target="_blank" rel="noopener noreferrer">Report a problem</a></li>
             <li><a href="https://github.com/ajustinjames/Web-Form-Filler" target="_blank" rel="noopener noreferrer">Sources on GitHub</a></li>
         </ul>
+    </div>
+
+    <div id="consentBlock" class="block" hidden>
+        <h4>Before you save your first form</h4>
+        <p>Web Form Filler saves the page address and the values in the form. That can include <strong>passwords, personal data and payment details</strong>.</p>
+        <p>They are used only to fill forms when you ask, stay in this browser, and are not sent to the developer or anyone else.</p>
+        <p>Values are encrypted, but the key is stored in the same browser profile. <strong>Anyone who can open your profile can still read them</strong>, so do not save secrets you cannot afford to expose.</p>
+        <button type="button" class="btn btn-primary" id="btnConsent">Agree and continue</button>
+        <button type="button" class="btn" id="btnConsentCancel">Cancel</button>
     </div>
 
     <p id="nosets" hidden></p>
@@ -65,7 +76,7 @@
     </div>
 
     <div id="exportBlock" class="block" hidden>
-        <h4 id="hExport">Save or copy this JSON to export:</h4>
+        <h4 id="hExport">Save or copy this JSON to export. It is not encrypted:</h4>
         <textarea id="txtFormJson" rows="5" readonly aria-labelledby="hExport"></textarea>
         <button type="button" class="btn" id="btnExportClose">Close</button>
     </div>

@@ -36,15 +36,18 @@ npm run package     # dist/web-form-filler-<version>.zip
 | `javascripts/form_data.js` | `serializeForm`, `fillFields`, `replaceParameters`; vanilla DOM, no jQuery |
 | `javascripts/background.js` | Service worker: returns hotkeys and matching sets |
 | `javascripts/utils.js` | URL matching by domain/path/full URL, using `URL`; shared by popup and service worker |
+| `javascripts/encryption.js` | AES-GCM encryption of set values; shared by popup and service worker |
 | `scripts/release.js` | Version calculation and release zip |
 
 **Storage schema:** All data lives in `chrome.storage.local`.
-- Form sets: keyed as `set_[timestamp]_[random]`, value is `{ name, url, hotkey, submitQuery, autoSubmit, content }`, where `content` is a JSON string of field key (id, else name) to value
+- Form sets: keyed as `set_[timestamp]_[random]`, value is `{ name, url, hotkey, submitQuery, autoSubmit, encrypted }`, where `encrypted` is `{ iv, data }`. Decrypted, it is `content`: a JSON string of field key (id, else name) to value. Sets from before 3.1.0 have a plain `content`; the popup encrypts them when it opens
+- Encryption key: key `encryptionKey`, base64. Never replace it: existing sets become unreadable
+- Consent: key `consent`, the date the user agreed to saving; required before a save or import
 - Filter mode: key `filter`, values `"domain"` | `"path"` | `"full"`; unknown values behave as `"domain"`
 
-**Save flow:** popup → `'store'` message → content script calls `serializeForm` → popup stores the set
+**Save flow:** popup → `'store'` message → content script calls `serializeForm` → popup encrypts and stores the set
 
-**Restore flow:** popup `'fill'` message, or hotkey → background lookup → `replaceParameters` → `fillFields` → optional auto-submit
+**Restore flow:** popup `'fill'` message, or hotkey → background lookup → `decryptSet` → `replaceParameters` → `fillFields` → optional auto-submit
 
 **Hotkeys:** content scripts rebind on `chrome.storage.onChanged` and ignore untrusted (script-generated) key events.
 
@@ -69,6 +72,10 @@ After changing the popup's look, run `npm run screenshots` and commit `store/`. 
 `.github/workflows/release.yml` runs when a PR merges into `master`. The version is the highest `vX.Y.Z` tag bumped by the PR's `major`/`minor`/`patch` label, and is written only into the packaged manifest. `manifest.json` in the repo is only for unpacked installs. The tag is created with the GitHub release, after packaging succeeds. Note changes in `CHANGELOG.md`.
 
 The zip contains `manifest.json`, `popup.html`, `popup.css`, `javascripts/*.js`, `images/` and `vendor/`. A new kind of extension file must be added to `collectExtensionFiles` in `scripts/release.js`.
+
+## Privacy
+
+`PRIVACY.md`, the consent text in `popup.html`, the README's Privacy section and `store/LISTING.md` must all match what the code stores and does. Update them together.
 
 ## Permissions
 

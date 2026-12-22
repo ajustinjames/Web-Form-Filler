@@ -9,6 +9,7 @@ export function createChromeMock(storageData = {}) {
         storage: {
             local: {
                 get: vi.fn((keys, cb) => {
+                    if (!cb) return Promise.resolve({ [keys]: storage[keys] });
                     if (keys === null || keys === undefined) {
                         cb({ ...storage });
                     } else if (typeof keys === 'string') {

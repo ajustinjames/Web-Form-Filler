@@ -1,8 +1,13 @@
 var DEFAULT_SUBMIT_QUERY = 'input[type=submit], button[type=submit]';
 var LINK_PROTOCOLS = ['http:', 'https:', 'file:'];
 
+var CONSENT_KEY = 'consent';
+
 // Key of the set whose hotkey is being edited
 var editedKey = null;
+
+// What to continue with after the user agreed
+var afterConsent = null;
 
 var latestRefresh = 0;
 
@@ -97,8 +102,18 @@ function updateSet(key, changes, callback) {
     }, callback);
 }
 
+// Resolves to the set with its values decrypted
+function getDecryptedSet(key, callback) {
+    queueStorage(async function () {
+        var set = await readSet(key);
+        return set.encrypted ? decryptSet(await getKey(), set) : set;
+    }, callback);
+}
+
 function addSet(key, set, callback) {
-    queueStorage(function () { return callStorage('set', { [key]: set }); }, callback);
+    queueStorage(async function () {
+        await callStorage('set', { [key]: await encryptSet(await getKey(), set) });
+    }, callback);
 }
 
 function removeSets(keys, callback) {
@@ -107,6 +122,78 @@ function removeSets(keys, callback) {
 
 function getRandomStorageId() {
     return 'set_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+/* Encryption */
+
+async function readKeyText() {
+    return (await callStorage('get', ENCRYPTION_KEY))[ENCRYPTION_KEY];
+}
+
+async function getKey() {
+    var keyText = await readKeyText();
+
+    if (!keyText) {
+        // Only one popup may do this: a second key would make the sets of the first unreadable
+        keyText = await navigator.locks.request(ENCRYPTION_KEY, async function () {
+            var existing = await readKeyText();
+            if (existing) return existing;
+
+            var created = createKeyText();
+            await callStorage('set', { [ENCRYPTION_KEY]: created });
+            return created;
+        });
+    }
+    return importKey(keyText);
+}
+
+// Returns the encrypted set after checking that it can be read again,
+// because it is about to replace the only copy.
+async function encryptAndCheck(key, set) {
+    var encrypted = await encryptSet(key, set);
+
+    if ((await decryptSet(key, encrypted)).content !== set.content) {
+        throw new Error('encryption failed, nothing was changed');
+    }
+    return encrypted;
+}
+
+// Sets saved before version 3.1 are not encrypted
+function encryptOldSets() {
+    queueStorage(async function () {
+        var old = Object.entries(await callStorage('get', null)).filter(function ([key, item]) {
+            return isSet(key, item) && typeof item.content === 'string';
+        });
+        if (!old.length) return;
+
+        var key = await getKey();
+        var changes = {};
+        for (var [id, set] of old) {
+            changes[id] = await encryptAndCheck(key, set);
+        }
+        await callStorage('set', changes);
+    });
+}
+
+// Nothing is saved before the user has agreed to it.
+function withConsent(callback) {
+    queueStorage(function () { return callStorage('get', CONSENT_KEY); }, function (items) {
+        if (items[CONSENT_KEY]) {
+            callback();
+            return;
+        }
+        afterConsent = callback;
+        hideBlocks();
+        byId('consentBlock').hidden = false;
+        byId('btnConsent').focus();
+    });
+}
+
+function giveConsent() {
+    hideBlocks();
+    queueStorage(function () {
+        return callStorage('set', { [CONSENT_KEY]: new Date().toISOString() });
+    }, function () { afterConsent(); });
 }
 
 /* Current page */
@@ -415,9 +502,11 @@ function importSet() {
         return;
     }
 
-    addSet(getRandomStorageId(), set, function () {
-        hideBlocks();
-        refreshSetsList();
+    withConsent(function () {
+        addSet(getRandomStorageId(), set, function () {
+            hideBlocks();
+            refreshSetsList();
+        });
     });
 }
 
@@ -468,7 +557,7 @@ function setFilter(filter) {
 }
 
 function restoreSet(key) {
-    getSet(key, function (set) {
+    getDecryptedSet(key, function (set) {
         sendToPage({ action: 'fill', setSettings: set }, function () { window.close(); });
     });
 }
@@ -495,7 +584,7 @@ function toggleAutoSubmit(key) {
 }
 
 function exportSet(key) {
-    getSet(key, function (set) {
+    getDecryptedSet(key, function (set) {
         openBlock('exportBlock', 'txtFormJson', JSON.stringify(set));
     });
 }
@@ -600,9 +689,11 @@ function init() {
         });
     }
 
-    onClick('store', storeForm);
+    onClick('store', function () { withConsent(storeForm); });
     onClick('import', function () { openBlock('importBlock', 'txtImportFormJson', ''); });
     onClick('btnImportSave', importSet);
+    onClick('btnConsent', giveConsent);
+    onClick('btnConsentCancel', hideBlocks);
     onClick('btnImportClose', hideBlocks);
     onClick('btnExportClose', hideBlocks);
     onClick('btnHotkeySave', saveHotkey);
@@ -637,6 +728,7 @@ function init() {
 
     showCurrentFilter();
     refreshSetsList();
+    encryptOldSets();
 }
 
 if (typeof module !== 'undefined') module.exports = { init, refreshSetsList, updateSet, sortBy, findImportProblem, isMatchableUrl, getRandomStorageId };

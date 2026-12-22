@@ -35,6 +35,7 @@ function formState(page) {
 test('saves every supported field type through the popup and restores it', async ({ ext, server }) => {
     const target = await ext.openTarget(`${server.ip}/form`);
     const { page } = target;
+    await ext.seed({});
     const empty = await formState(page);
 
     for (const [key, value] of Object.entries(TYPED)) await field(page, key).fill(value);

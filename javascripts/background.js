@@ -1,4 +1,4 @@
-if (typeof importScripts !== 'undefined') importScripts('utils.js');
+if (typeof importScripts !== 'undefined') importScripts('utils.js', 'encryption.js');
 
 function getHotkeys(url, callback) {
     getSetsForCurrentUrl(url, function (sets) {
@@ -14,6 +14,24 @@ function getSetByHotkey(url, hotkey, callback) {
     });
 }
 
+async function decryptForPage(set) {
+    if (!set || !set.encrypted) {
+        return set;
+    }
+
+    var keyText = (await chrome.storage.local.get(ENCRYPTION_KEY))[ENCRYPTION_KEY];
+    return decryptSet(await importKey(keyText), set);
+}
+
+function replyToHotkey(request, sendResponse) {
+    getSetByHotkey(request.url, request.code, function (set) {
+        decryptForPage(set).then(sendResponse, function (error) {
+            console.warn('Web Form Filler: could not decrypt a set: ' + error.message);
+            sendResponse(null);
+        });
+    });
+}
+
 // Returns true when sendResponse will be called asynchronously.
 function handleMessage(request, sender, sendResponse) {
     switch (request.action) {
@@ -22,7 +40,7 @@ function handleMessage(request, sender, sendResponse) {
             return true;
 
         case 'hotkey':
-            getSetByHotkey(request.url, request.code, sendResponse);
+            replyToHotkey(request, sendResponse);
             return true;
 
         default:

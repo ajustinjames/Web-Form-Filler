@@ -19,6 +19,15 @@ const utilsGlobals = {
     FILTER_BY_PATH: 'readonly',
     FILTER_BY_FULL: 'readonly',
     FILTER_KEY: 'readonly',
+    isSet: 'readonly',
+};
+
+const encryptionGlobals = {
+    ENCRYPTION_KEY: 'readonly',
+    createKeyText: 'readonly',
+    importKey: 'readonly',
+    encryptSet: 'readonly',
+    decryptSet: 'readonly',
 };
 
 export default [
@@ -34,11 +43,11 @@ export default [
     },
     {
         files: ['javascripts/popup.js'],
-        languageOptions: { globals: utilsGlobals },
+        languageOptions: { globals: { ...utilsGlobals, ...encryptionGlobals } },
     },
     {
         files: ['javascripts/background.js'],
-        languageOptions: { globals: { ...globals.serviceworker, ...utilsGlobals } },
+        languageOptions: { globals: { ...globals.serviceworker, ...utilsGlobals, ...encryptionGlobals } },
     },
     {
         files: ['javascripts/content_script.js'],

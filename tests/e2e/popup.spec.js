@@ -135,7 +135,7 @@ test('a malformed import shows an error and stores nothing', async ({ ext, serve
         await popup.getByRole('button', { name: 'Import' }).click();
         await expect(popup.getByRole('alert')).toBeHidden();
     }
-    expect(await ext.storage()).toEqual({});
+    expect(await ext.sets()).toEqual([]);
 });
 
 test('the popup lists 500 sets in reasonable time', async ({ ext, server }) => {

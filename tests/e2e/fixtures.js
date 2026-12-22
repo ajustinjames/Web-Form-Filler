@@ -1,3 +1,4 @@
+/* global importKey, decryptSet, isSet -- in the service worker */
 // Loads the real unpacked extension into a fresh Chromium profile for each test.
 //   CHROMIUM_PATH   browser to use instead of Playwright's own Chromium.
 //                   Branded Google Chrome ignores --load-extension and will not work.
@@ -84,19 +85,23 @@ class Extension {
         this.id = new URL(worker.url()).host;
     }
 
+    // Sets are seeded unencrypted, as earlier versions stored them; the popup encrypts them
     seed(items) {
-        return this.worker.evaluate((data) => chrome.storage.local.set(data), items);
+        return this.worker.evaluate((data) => chrome.storage.local.set(data), { consent: '2026-01-01', ...items });
     }
 
     storage() {
         return this.worker.evaluate(() => chrome.storage.local.get(null));
     }
 
-    // Stored sets only, without the filter setting
-    async sets() {
-        const sets = await this.storage();
-        delete sets.filter;
-        return Object.values(sets);
+    // Stored sets only, decrypted
+    sets() {
+        return this.worker.evaluate(async () => {
+            const items = await chrome.storage.local.get(null);
+            const key = items.encryptionKey && await importKey(items.encryptionKey);
+            return Promise.all(Object.entries(items).filter(([id, item]) => isSet(id, item))
+                .map(([, set]) => (set.encrypted ? decryptSet(key, set) : set)));
+        });
     }
 
     // Opens a page and remembers its tab id for the popup.

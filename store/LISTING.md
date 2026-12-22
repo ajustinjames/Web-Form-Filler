@@ -26,7 +26,7 @@ HOW TO USE IT
 Hidden fields and file uploads are not saved. Disabled and read-only fields are not changed. Browser pages such as chrome:// are not supported.
 
 PRIVACY
-Sets are stored in your browser profile. The extension does not send them to any server and has no analytics. Saved values, including passwords, are NOT encrypted: anyone with access to your browser profile can read them, and exported JSON is plain text. Do not save secrets you cannot afford to expose.
+What you save stays in your browser. The extension does not send it to any server and has no analytics. Saved values, including passwords, are encrypted, but the key is stored in the same browser profile: anyone who can open your profile can still read them. Exported JSON is plain text. Do not save secrets you cannot afford to expose.
 
 Open source: https://github.com/ajustinjames/Web-Form-Filler
 A fork of Web Developer Form Filler.
@@ -37,12 +37,22 @@ A fork of Web Developer Form Filler.
 
 **activeTab:** Reads the current tab's URL when the user opens the popup, to list matching sets, and sends the save or fill command to that tab.
 
-**storage:** Stores the user's saved sets, their hotkeys and the filter setting locally.
+**storage:** Stores the user's saved sets (form values, page URL, name, hotkey, auto-submit setting), the key that encrypts the values, the filter setting and the date of consent, all locally.
 
 **Content scripts on all sites:** Users choose which forms to save, and these can be on any site. The script reads fields only when the user clicks "Save form", and fills them only when the user clicks "Restore" or presses a hotkey. It must be present on the page to detect hotkeys. It sends nothing to a server.
 
 **Remote code:** No.
 
-**Data types handled (stored locally only):** personally identifiable information, authentication information, financial and payment information, website content.
+**Data types:** tick these, even though the data never leaves the browser. Google counts local storage as handling user data.
 
-**Privacy policy URL:** https://github.com/ajustinjames/Web-Form-Filler/blob/master/README.md#privacy
+- Personally identifiable information
+- Financial and payment information
+- Authentication information
+- Web history (the page address saved with each set)
+- Website content
+
+Forms can hold anything, so also tick health information, personal communications and location if you want to cover every case.
+
+**Certifications:** all three apply: data is not sold or shared, is used only for the single purpose, and is not used for creditworthiness or lending.
+
+**Privacy policy URL:** https://github.com/ajustinjames/Web-Form-Filler/blob/master/PRIVACY.md

@@ -3,9 +3,10 @@ const require = createRequire(import.meta.url);
 import { createChromeMock } from './helpers/chrome-mock.js';
 
 // background.js gets these from utils.js via importScripts
-const { getSetsForCurrentUrl, FILTER_BY_DOMAIN } = require('../javascripts/utils.js');
-globalThis.getSetsForCurrentUrl = getSetsForCurrentUrl;
-globalThis.FILTER_BY_DOMAIN = FILTER_BY_DOMAIN;
+const utils = require('../javascripts/utils.js');
+const { FILTER_BY_DOMAIN } = utils;
+const encryption = require('../javascripts/encryption.js');
+Object.assign(globalThis, utils, encryption);
 
 const { getHotkeys, handleMessage } = require('../javascripts/background.js');
 
@@ -62,10 +63,40 @@ describe('handleMessage()', () => {
         });
     });
 
-    it('replies with the set bound to the pressed hotkey', () => {
+    const reply = (request) => new Promise((resolve) => { handleMessage(request, {}, resolve); });
+
+    describe('with an encrypted set', () => {
+        const set = { name: 'Bank', url: 'https://bank.com/', content: '{"pw":"secret"}', hotkey: 'ctrl+1' };
+        const request = { action: 'hotkey', code: 'ctrl+1', url: 'https://bank.com/' };
+        const encryptionKey = encryption.createKeyText();
+        let set_1;
+
+        beforeEach(async () => {
+            set_1 = await encryption.encryptSet(await encryption.importKey(encryptionKey), set);
+        });
+
+        it('decrypts it for the page', async () => {
+            globalThis.chrome = createChromeMock({ encryptionKey, set_1 });
+            expect(await reply(request)).toEqual({ ...set, key: 'set_1' });
+        });
+
+        it.each([
+            ['another key', { encryptionKey: encryption.createKeyText() }],
+            ['no key', {}],
+        ])('replies with null when there is %s', async (_label, items) => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+            globalThis.chrome = createChromeMock({ ...items, set_1 });
+            expect(await reply(request)).toBeNull();
+            expect(warn).toHaveBeenCalled();
+            warn.mockRestore();
+        });
+    });
+
+    it('replies with the set bound to the pressed hotkey', async () => {
         const sendResponse = vi.fn();
         const isAsync = handleMessage({ action: 'hotkey', code: 'ctrl+1', url: 'https://bank.com/' }, {}, sendResponse);
         expect(isAsync).toBe(true);
+        await vi.waitFor(() => expect(sendResponse).toHaveBeenCalled());
         expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bank', key: 'set_1' }));
     });
 
@@ -76,16 +107,12 @@ describe('handleMessage()', () => {
         expect(sendResponse).toHaveBeenCalledWith(['ctrl+1']);
     });
 
-    it('replies with null for an unknown hotkey', () => {
-        const sendResponse = vi.fn();
-        handleMessage({ action: 'hotkey', code: 'ctrl+9', url: 'https://bank.com/' }, {}, sendResponse);
-        expect(sendResponse).toHaveBeenCalledWith(null);
+    it('replies with null for an unknown hotkey', async () => {
+        expect(await reply({ action: 'hotkey', code: 'ctrl+9', url: 'https://bank.com/' })).toBeNull();
     });
 
-    it('does not hand a set to a page that only mentions the saved host in its URL', () => {
-        const sendResponse = vi.fn();
-        handleMessage({ action: 'hotkey', code: 'ctrl+1', url: 'https://evil.com/?q=@bank.com' }, {}, sendResponse);
-        expect(sendResponse).toHaveBeenCalledWith(null);
+    it('does not hand a set to a page that only mentions the saved host in its URL', async () => {
+        expect(await reply({ action: 'hotkey', code: 'ctrl+1', url: 'https://evil.com/?q=@bank.com' })).toBeNull();
     });
 
     it('ignores unknown actions', () => {
