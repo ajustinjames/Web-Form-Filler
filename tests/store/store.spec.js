@@ -116,14 +116,14 @@ test('1 fill a form', async ({ context, ext }) => {
         text: 'Save what you typed once, then restore it whenever you need it.',
         popup: popupShot,
         page: { image: dataUrl(await page.screenshot({ animations: 'disabled' })), width: 640 },
-        scale: 1.15,
+        scale: 1.4,
         className: 'with-page',
     });
 });
 
-test('2 list of sets', async ({ context, ext }) => {
+test('3 list of sets', async ({ context, ext }) => {
     const { popup } = await openDemo({ context, ext });
-    await compose(context, '2-saved-sets.png', {
+    await compose(context, '3-saved-sets.png', {
         title: 'A saved set for every case',
         text: 'Name them, export them, and submit the form automatically if you like.',
         popup: await shootPopup(popup),
@@ -131,11 +131,11 @@ test('2 list of sets', async ({ context, ext }) => {
     });
 });
 
-test('3 hotkeys', async ({ context, ext }) => {
+test('2 hotkeys', async ({ context, ext }) => {
     const { popup } = await openDemo({ context, ext });
     await row(popup, 'QA login').getByRole('button', { name: /^Hotkey:/ }).click();
     await popup.locator('#txtHotkey').fill('ctrl+shift+l');
-    await compose(context, '3-hotkeys.png', {
+    await compose(context, '2-hotkeys.png', {
         title: 'Restore with a hotkey',
         text: 'Give any set a keyboard shortcut and skip the popup.',
         popup: await shootPopup(popup),
@@ -148,7 +148,7 @@ test('4 filters', async ({ context, ext }) => {
     await popup.getByRole('button', { name: 'Options' }).click();
     await compose(context, '4-filters.png', {
         title: 'Only the sets that fit the page',
-        text: 'Match by domain, path or full URL. Everything stays in your browser.',
+        text: 'Match by domain, path or full URL. Sets are stored in your browser.',
         popup: await shootPopup(popup),
         scale: 1.8,
     });

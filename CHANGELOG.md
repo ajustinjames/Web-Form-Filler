@@ -4,7 +4,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [3.1.0] - 2026-12-22
 
-**Upgrading:** replace the files in the folder you loaded before and click reload on `chrome://extensions`. Loading a different folder starts with no saved sets, and removing the old copy deletes them. Export important sets first.
+**Upgrading:** the Chrome Web Store version updates itself and keeps your sets. For an unpacked install, replace the files in the folder you loaded before and click reload on `chrome://extensions`. Loading a different folder starts with no saved sets, and removing the old copy deletes them. Export important sets first.
 
 ### Security
 

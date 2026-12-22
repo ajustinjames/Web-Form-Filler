@@ -62,7 +62,7 @@ npm run package     # dist/web-form-filler-<version>.zip
 
 The popup uses native elements styled by `popup.css` on top of the Hardline design tokens (`@ajustinjames/hardline-tokens`). Tokens and fonts are copied to `vendor/` because there is no build step; `tests/vendor.test.js` fails when the copies are out of date.
 
-After changing the popup's look, run `npm run screenshots` and commit `store/`. `tests/store/store.spec.js` finds elements by id and button name, so keep those stable; `tests/store/frame.html` is the frame around the popup. The run also fails if the popup exceeds Chrome's 800x600 limit or a picture is cut off.
+After changing the popup's look, run `npm run screenshots` and commit `store/`. `tests/store/store.spec.js` finds elements by id and button name, so keep those stable; `tests/store/frame.html` is the frame around the popup. The listing text is in `store/LISTING.md`; the store takes its summary from `description` in `manifest.json` (132 characters at most). The run also fails if the popup exceeds Chrome's 800x600 limit or a picture is cut off.
 
 ## Releases
 

@@ -19,6 +19,10 @@ Requires Chrome 102 or later.
 
 ## Installation
 
+### From the Chrome Web Store
+
+[Install Web Form Filler](https://chromewebstore.google.com/detail/web-form-filler/dfdgiaheknfpnhlldejnfkeefjcplonp). Chrome updates it automatically and keeps your sets.
+
 ### From a release
 
 1. Download `web-form-filler-<version>.zip` from the [latest release](https://github.com/ajustinjames/Web-Form-Filler/releases/latest) and unzip it into a folder you will keep
@@ -34,7 +38,7 @@ Clone this repository, then follow steps 2 to 4 above, selecting the repository 
 
 To use the extension on local files, open its details on `chrome://extensions` and enable "Allow access to file URLs".
 
-### Upgrading
+### Upgrading an unpacked install
 
 Chrome identifies an unpacked extension by its folder, and saved sets belong to that identity. To keep your sets, **replace the files in the folder you loaded before** and click the reload icon on `chrome://extensions`, then reload open pages. Loading a different folder adds a second copy without your sets, and removing the old copy deletes them.
 
@@ -83,6 +87,7 @@ For example, `user{randomNumber:4}@example.com` gives an address with four rando
 ## Privacy
 
 - Saved values, **including passwords**, are stored **unencrypted** in your browser profile. Anyone with access to the profile can read them. Do not save passwords or other secrets you cannot afford to expose.
+- Saved values are used only to fill forms at your request and are not shared with anyone.
 - Nothing is sent to any server. There is no analytics or tracking.
 
 ## Development
