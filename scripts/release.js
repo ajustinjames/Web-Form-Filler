@@ -8,6 +8,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const TAG_PATTERN = /^v(\d+)\.(\d+)\.(\d+)$/;
 
+// Content scripts are parsed in every page the user opens, so they have to stay small
+export const MAX_CONTENT_SCRIPT_BYTES = 30 * 1024;
+
 export function nextVersion(existingTags, bump) {
     const index = ['major', 'minor', 'patch'].indexOf(bump);
     if (index === -1) throw new Error(`Invalid bump "${bump}": expected major, minor or patch`);
@@ -114,6 +117,16 @@ export function validatePackage(dir) {
     if (missing.length) {
         throw new Error('Referenced files missing from the package:\n' +
             missing.map(([from, path]) => `  ${path} (referenced by ${from})`).join('\n'));
+    }
+
+    const contentScripts = new Set((manifest.content_scripts ?? [])
+        .flatMap((script) => script.js ?? [])
+        .map((reference) => resolveReference('manifest.json', reference)));
+    const bytes = [...contentScripts].reduce((total, path) => total + statSync(join(dir, path)).size, 0);
+
+    if (bytes > MAX_CONTENT_SCRIPT_BYTES) {
+        throw new Error(`Content scripts total ${bytes} bytes, over the limit of ${MAX_CONTENT_SCRIPT_BYTES}. ` +
+            'These files load on every page the user visits, so keep them small.');
     }
 }
 

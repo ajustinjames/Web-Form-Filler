@@ -51,7 +51,8 @@ npm run package     # dist/web-form-filler-<version>.zip
 ## Testing
 
 - **Unit:** Vitest with happy-dom, in `tests/*.test.js`
-- **End-to-end:** Playwright with Chromium, in `tests/e2e/`
+- **End-to-end:** Playwright loading the real extension in Chromium, in `tests/e2e/`. `CHROMIUM_PATH` selects another Chromium (branded Chrome ignores `--load-extension`); `EXTENSION_PATH` tests another copy of the extension.
+- **Size limit:** packaging fails if the content scripts exceed 30 KB, because they load on every page
 - **Chrome API mocking:** `tests/helpers/chrome-mock.js`; use `createChromeMock(storageData)` to pre-populate storage
 - **How exports work:** Source files append `if (typeof module !== 'undefined') module.exports = {...}`. This is inert in the browser but lets Vitest import functions via `createRequire`. `javascripts/package.json` declares `"type": "commonjs"` so Node treats those files as CJS; it is not shipped.
 

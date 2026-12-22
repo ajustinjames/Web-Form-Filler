@@ -136,6 +136,19 @@ describe('validatePackage', () => {
         write({ 'manifest.json': JSON.stringify({ ...manifest, version: 'undefined' }) });
         expect(() => validatePackage(root)).toThrow('Invalid extension version');
     });
+
+    it('limits the total size of the content scripts, which load on every page', () => {
+        const scripts = ['javascripts/content.js', 'javascripts/utils.js'];
+        write({
+            'manifest.json': JSON.stringify({ ...manifest, content_scripts: [{ js: scripts, css: ['content.css'] }] }),
+            'javascripts/content.js': 'x'.repeat(20 * 1024),
+            'javascripts/utils.js': 'x'.repeat(10 * 1024),
+        });
+        expect(() => validatePackage(root)).not.toThrow();
+
+        write({ 'javascripts/utils.js': 'x'.repeat(10 * 1024 + 1) });
+        expect(() => validatePackage(root)).toThrow('load on every page');
+    });
 });
 
 describe('packageExtension', () => {
