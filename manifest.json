@@ -1,20 +1,15 @@
- {
-	"content_scripts" : [ {
-				"js" : [
-					"javascripts/jquery-1.9.1.min.js", 
-					"javascripts/deserialize.js", 
-					"javascripts/content_script.js", 
-					"javascripts/mousetrap.min.js" ],
-				"matches" : [ "http://*/*", "https://*/*", "file:///*" ],
-				"run_at" : "document_start"
-				} ],
+{
+	"manifest_version": 3,
 	"name": "Web Form Filler",
-	"version": "2.0.0",
-	"icons" : { 
-			"16" :  "images/16.png",
-		    "48" :  "images/48.png",
-		    "128" : "images/128.png"},
+	"version": "3.1.0",
 	"description": "Easily save and fill web forms",
+	"homepage_url": "https://github.com/ajustinjames/Web-Form-Filler",
+	"minimum_chrome_version": "102",
+	"icons": {
+		"16": "images/16.png",
+		"48": "images/48.png",
+		"128": "images/128.png"
+	},
 	"action": {
 		"default_icon": "images/48.png",
 		"default_title": "Web Form Filler",
@@ -23,9 +18,16 @@
 	"background": {
 		"service_worker": "javascripts/background.js"
 	},
-	"permissions": [
-		"activeTab",
-		"storage"
+	"content_scripts": [
+		{
+			"matches": ["http://*/*", "https://*/*", "file:///*"],
+			"js": [
+				"javascripts/mousetrap.min.js",
+				"javascripts/form_data.js",
+				"javascripts/content_script.js"
+			],
+			"run_at": "document_start"
+		}
 	],
-	"manifest_version": 3
+	"permissions": ["activeTab", "storage"]
 }

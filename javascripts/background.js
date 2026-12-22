@@ -1,42 +1,37 @@
-if (typeof importScripts !== 'undefined') importScripts('parseuri.js', 'utils.js');
+if (typeof importScripts !== 'undefined') importScripts('utils.js');
 
 function getHotkeys(url, callback) {
     getSetsForCurrentUrl(url, function (sets) {
-        var hotkeys = [];
-
-        for (var i = 0; i < sets.length; i++) {
-            if (!sets[i].hotkey) {
-                continue;
-            }
-
-            hotkeys.push(sets[i].hotkey);
-        }
-
-        callback(hotkeys);
+        callback(sets
+            .map(function (set) { return set.hotkey; })
+            .filter(Boolean));
     });
+}
+
+function getSetByHotkey(url, hotkey, callback) {
+    getSetsForCurrentUrl(url, function (sets) {
+        callback(sets.find(function (set) { return set.hotkey === hotkey; }) || null);
+    });
+}
+
+// Returns true when sendResponse will be called asynchronously.
+function handleMessage(request, sender, sendResponse) {
+    switch (request.action) {
+        case 'gethotkeys':
+            getHotkeys(request.url, sendResponse);
+            return true;
+
+        case 'hotkey':
+            getSetByHotkey(request.url, request.code, sendResponse);
+            return true;
+
+        default:
+            return false;
+    }
 }
 
 if (typeof chrome !== 'undefined' && chrome.runtime) {
-    chrome.runtime.onMessage.addListener(function (request, sender, sendResponse) {
-        if (request.action === 'gethotkeys') {
-            getHotkeys(request.url, function (hotkeys) {
-                sendResponse(hotkeys);
-            });
-            return true;
-        }
-        else if (request.action === 'hotkey') {
-            getSetsForCurrentUrl(request.url, function (sets) {
-                for (var i = 0; i < sets.length; i++) {
-                    if (sets[i].hotkey == request.code) {
-                        sendResponse(sets[i]);
-                        return;
-                    }
-                }
-                sendResponse(null);
-            });
-            return true;
-        }
-    });
+    chrome.runtime.onMessage.addListener(handleMessage);
 }
 
-if (typeof module !== 'undefined') module.exports = { getHotkeys };
+if (typeof module !== 'undefined') module.exports = { getHotkeys, getSetByHotkey, handleMessage };

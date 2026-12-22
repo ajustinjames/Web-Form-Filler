@@ -8,15 +8,20 @@ A Chrome extension (Manifest V3) that saves and restores web form data. Users ca
 
 ## Development
 
-No build process — source files load directly as an unpacked Chrome extension.
+No build process: source files load directly as an unpacked Chrome extension. npm is used only for dev tooling (ESLint, Vitest, Playwright) and `scripts/release.js`.
 
 **To test changes:**
 1. Open `chrome://extensions`
 2. Enable Developer Mode
 3. Load unpacked → select this directory
-4. Click the refresh icon after any JS/HTML changes
+4. Click the refresh icon after any JS/HTML changes, and reload open pages
 
-Uses npm for dev tooling (ESLint, Vitest). No build process.
+```sh
+npm run lint
+npm test            # Vitest; npm run test:watch to watch
+npm run test:e2e    # Playwright, needs: npx playwright install chromium
+npm run package     # dist/web-form-filler-<version>.zip
+```
 
 ## Architecture
 
@@ -24,32 +29,38 @@ Uses npm for dev tooling (ESLint, Vitest). No build process.
 
 | File | Role |
 |------|------|
-| `popup.js` | UI controller — renders saved sets, handles import/export/hotkey config |
-| `content_script.js` | Injected into pages — serializes forms on save, populates fields on restore |
-| `deserialize.js` | jQuery plugin — fills form fields from stored key/value pairs |
-| `background.js` | Service worker — retrieves hotkey bindings and matching sets on request |
-| `utils.js` | URL filtering — matches stored sets to current page by domain/path/full URL |
+| `popup.html`, `popup.css`, `javascripts/popup.js` | UI: saved sets, import/export, hotkey config |
+| `javascripts/content_script.js` | Injected into pages: handles store/fill messages, hotkeys, auto-submit |
+| `javascripts/form_data.js` | `serializeForm`, `fillFields`, `replaceParameters`; vanilla DOM, no jQuery |
+| `javascripts/background.js` | Service worker: returns hotkeys and matching sets |
+| `javascripts/utils.js` | URL matching by domain/path/full URL, using `URL`; shared by popup and service worker |
+| `scripts/release.js` | Version calculation and release zip |
 
 **Storage schema:** All data lives in `chrome.storage.local`.
-- Form sets: keyed as `set_[timestamp]`, value is `{ name, url, hotkey, data: { fieldName: value } }`
-- Filter mode: key `filter`, values `"domain"` | `"path"` | `"full"`
+- Form sets: keyed as `set_[timestamp]_[random]`, value is `{ name, url, hotkey, submitQuery, autoSubmit, content }`, where `content` is a JSON string of field key (id, else name) to value
+- Filter mode: key `filter`, values `"domain"` | `"path"` | `"full"`; unknown values behave as `"domain"`
 
-**Save flow:** popup → `'store'` message → content script serializes inputs → stored in local storage
+**Save flow:** popup → `'store'` message → content script calls `serializeForm` → popup stores the set
 
-**Restore flow:** popup or hotkey → `'fill'` message with dataset → `deserialize.js` populates fields → optional auto-submit
+**Restore flow:** popup `'fill'` message, or hotkey → background lookup → `replaceParameters` → `fillFields` → optional auto-submit
 
-**Parameter substitution:** Field values support tokens like `{randomNumber:8:12}` and `{randomAlpha:5:10}` expanded at fill time in `content_script.js`.
+**Hotkeys:** content scripts rebind on `chrome.storage.onChanged` and ignore untrusted (script-generated) key events.
 
-**URL matching:** `utils.js` compares stored set URLs against the active tab URL. Default is domain-level (all pages on a domain share sets).
+**Parameter substitution:** `{randomNumber:min:max}`, `{randomAlpha:min:max}`, `{randomAlphanumeric:min:max}` (lengths, `max` optional) are expanded at fill time. Other braces are left alone.
 
 ## Testing
 
-- **Framework:** Vitest with happy-dom
-- **Run:** `npm test` (single run) or `npm run test:watch` (watch mode)
-- **Test files:** `tests/` directory (5 test files, ~59 tests)
-- **Chrome API mocking:** `tests/helpers/chrome-mock.js` — use `createChromeMock(storageData)` to pre-populate storage
-- **How exports work:** Each source file appends `if (typeof module !== 'undefined') module.exports = {...}` — this is inert in the browser (no `module` global) but allows Vitest to import functions via `createRequire`. `javascripts/package.json` declares `"type": "commonjs"` so Node treats those files as CJS.
+- **Unit:** Vitest with happy-dom, in `tests/*.test.js`
+- **End-to-end:** Playwright with Chromium, in `tests/e2e/`
+- **Chrome API mocking:** `tests/helpers/chrome-mock.js`; use `createChromeMock(storageData)` to pre-populate storage
+- **How exports work:** Source files append `if (typeof module !== 'undefined') module.exports = {...}`. This is inert in the browser but lets Vitest import functions via `createRequire`. `javascripts/package.json` declares `"type": "commonjs"` so Node treats those files as CJS; it is not shipped.
+
+## Releases
+
+`.github/workflows/release.yml` runs when a PR merges into `master`. The version is the highest `vX.Y.Z` tag bumped by the PR's `major`/`minor`/`patch` label, and is written only into the packaged manifest. `manifest.json` in the repo is only for unpacked installs. The tag is created with the GitHub release, after packaging succeeds. Note changes in `CHANGELOG.md`.
+
+The zip contains `manifest.json`, `popup.html`, `popup.css`, `javascripts/*.js`, `images/` and `bootstrap/`. A new kind of extension file must be added to `collectExtensionFiles` in `scripts/release.js`.
 
 ## Permissions
 
-`activeTab` and `storage` only — intentionally minimal. Do not add broad host permissions.
+`activeTab` and `storage`, plus content scripts on http/https/file pages: intentionally minimal. Do not add broad host permissions.

@@ -1,471 +1,594 @@
-var tab_url;
-var nameEditTimer = null;
+var DEFAULT_SUBMIT_QUERY = 'input[type=submit], button[type=submit]';
+var LINK_PROTOCOLS = ['http:', 'https:', 'file:'];
 
-function getAllSets(callback) {
-    chrome.storage.local.get(null, function(items){
-        var sets = [];
+// Key of the set whose hotkey is being edited
+var editedKey = null;
 
-        for (var key in items) {
-            if (key == 'filter') {
-                continue;
-            }
-            
-            var settings = items[key];
-            settings.key = key;
-            sets.push(settings);
-        }
+var latestRefresh = 0;
 
-        callback(sets);
-    });
+// Tail of the queue of storage operations, see queueStorage()
+var lastOperation = Promise.resolve();
+
+function byId(id) {
+    return document.getElementById(id);
 }
 
-function sortBy(property) {
-    var sortOrder = 1;
-    if (property[0] === "-") {
-        sortOrder = -1;
-        property = property.substr(1);
-    }
-    return function (a, b) {
-        var result = (a[property] < b[property]) ? -1 : (a[property] > b[property]) ? 1 : 0;
-        return result * sortOrder;
-    }
-}
-
-function refreshSetsList(url) {
-    var table = $('#sets');
-    
-    table.find('tbody tr').remove();
-    
-    if (table.hasClass('allsets')) {
-        getAllSets(function(sets){
-            sets.sort(sortBy('url'));
-            displaySets(sets, table);
-        });
-    } else {
-        getSetsForCurrentUrl(url, function(sets) {
-            sets.sort(sortBy('name'));
-            displaySets(sets, table);
-        });
-    }
-}
-
-function displaySets(sets, table) {
-    if (sets.length) {
-        $('#sets').show();
-        $('#nosets').hide();
-        $('#clearall').removeClass('disabled');
-    } else {
-        $('#sets').hide();
-        $('#nosets').show();
-        $('#clearall').addClass('disabled');
-        return;
-    }
-    
-    renderSets(sets);
-    
-    if (table.hasClass('allsets')) {
-        $('#clearall').addClass('disabled');
-        renderAdditionalInfo(sets);
-    } 
-}
-
-function renderSets(sets) {
-    for (var i = 0; i < sets.length; i++) {
-        var set = sets[i];
-        var newRow = $('<tr data-key="' + set.key + '"></tr>');
-        newRow.append('<td class="restore"><i class="icon-arrow-up"></i> Restore</td>');
-        newRow.append('<td class="setName">' + escapeHtml(set.name) + '</td>');
-
-        var isChecked = set.autoSubmit ? "checked" : "";
-        var submitHtml = isChecked
-            ? '<i class="icon-ok"></i> <span>Yes</span>'
-            : '<i class="icon-remove"></i> <span>No</span>';
-
-        newRow.append('<td class="submit ' + (isChecked ? 'active' : '') + '">' + submitHtml + '</td>');
-        newRow.append('<td class="remove"><i class="icon-trash"></i></td>');
-        newRow.append('<td class="export"><i class="icon-share-alt"></i></td>');
-
-        var hotkey = set.hotkey;
-        newRow.append('<td class="hotkey">' + (hotkey ? escapeHtml(hotkey) : 'none') + '</td>');
-
-        $('#sets').append(newRow);
-    }
-}
-
-function renderAdditionalInfo(sets) {
-    var table = $('#sets');
-
-    if (!table.find('th.url').length) {
-        table.find('thead tr').append('<th class="url">URL</th>');
-    }
-
-    for (var i = 0; i < sets.length; i++) {
-        var set = sets[i];
-        var row = table.find('tr[data-key=' + set.key + ']');
-        var substrHref = set.url.length > 40 ? set.url.substring(0, 40) + '...' : set.url;
-        row.append('<td class="url"><a target="_blank" href="' + escapeHtml(set.url) + '">' + escapeHtml(substrHref) + '</a></td>');
-        row.find('td.restore').addClass('disabled').find('i').remove();
-    }
-}
-
-function saveValue(tr, property, value) {
-    var key = tr.data('key');
-    chrome.storage.local.get(key, function(items) {
-        var setSettings = items[key];
-        setSettings[property] = value;
-        chrome.storage.local.set({[key]: setSettings}, function() {
-            if (chrome.runtime.lastError) {
-                showError('Storage error: ' + chrome.runtime.lastError.message);
-            }
-        });
-    });
-}
-
-function getValue(tr, property, callback) {
-    var key = tr.data('key');
-    chrome.storage.local.get(key, function(items) {
-        callback(items[key] ? items[key][property] : undefined);
-    });
-}
-
-function validateSetSettings(obj) {
-    if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) return false;
-    if (typeof obj.content !== 'string') return false;
-    if (typeof obj.url !== 'string') return false;
-    if (typeof obj.name !== 'string') return false;
-    if (obj.hotkey !== undefined && typeof obj.hotkey !== 'string') return false;
-    if (obj.submitQuery !== undefined && typeof obj.submitQuery !== 'string') return false;
-    if (obj.autoSubmit !== undefined && typeof obj.autoSubmit !== 'boolean') return false;
-    var allowed = ['content', 'url', 'name', 'hotkey', 'submitQuery', 'autoSubmit'];
-    for (var k in obj) {
-        if (allowed.indexOf(k) === -1) return false;
-    }
-    return true;
-}
-
-function escapeHtml(str) {
-    if (!str) return '';
-    return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-}
+/* Messages and blocks */
 
 function showError(message) {
-    var error = $('#error');
-    error.find('h6').text(message);
-    error.show();
+    byId('error').textContent = message;
+    byId('error').hidden = false;
 }
 
-function sendMessage(obj, callback) {
-    chrome.tabs.query({ 'active': true, 'currentWindow': true }, function (tab) {
-        chrome.tabs.sendMessage(tab[0].id, obj, callback);
-    });
+function hideError() {
+    byId('error').hidden = true;
 }
 
-function setCurrentFilter() {
-    chrome.storage.local.get('filter', function(result) {
-        var value = result.filter;
+function hideBlocks() {
+    document.querySelectorAll('.block').forEach(function (block) { block.hidden = true; });
+}
 
-        if (!value) {
-            value = FILTER_BY_DOMAIN;
-            chrome.storage.local.set({'filter': value });
-        }
+// Shows one of the hotkey, export and import blocks with the given text ready to be replaced.
+function openBlock(blockId, inputId, value) {
+    hideError();
+    hideBlocks();
+    byId(blockId).hidden = false;
+    byId(inputId).value = value;
+    byId(inputId).focus();
+    byId(inputId).select();
+}
 
-        $('a.filter').each(function() {
-            if ($(this).attr('id') === value) {
-                $(this).prepend('<i class="icon-ok"></i> ');
+function setMenuOpen(isOpen) {
+    byId('menu').hidden = !isOpen;
+    byId('menuToggle').setAttribute('aria-expanded', String(isOpen));
+}
+
+/* Storage */
+
+function callStorage(method, argument) {
+    return new Promise(function (resolve, reject) {
+        chrome.storage.local[method](argument, function (result) {
+            var error = chrome.runtime.lastError;
+
+            if (error) {
+                reject(new Error(error.message));
+            } else {
+                resolve(result);
             }
         });
     });
+}
+
+// Runs storage operations strictly one after another, so that overlapping
+// read-modify-write updates cannot overwrite each other.
+// The callback only runs on success; failures are shown to the user.
+function queueStorage(operation, callback) {
+    var result = lastOperation.then(operation);
+
+    lastOperation = result.catch(function () {});
+    result.then(function (value) {
+        hideError();
+        if (callback) callback(value);
+    }, function (error) {
+        showError(/quota/i.test(error.message)
+            ? 'Storage full. Delete some sets and try again.'
+            : 'Storage error: ' + error.message);
+        refreshSetsList();
+    });
+}
+
+async function readSet(key) {
+    var items = await callStorage('get', key);
+
+    if (!items[key]) {
+        throw new Error('this set no longer exists');
+    }
+    return items[key];
+}
+
+function getSet(key, callback) {
+    queueStorage(function () { return readSet(key); }, callback);
+}
+
+function updateSet(key, changes, callback) {
+    queueStorage(async function () {
+        var set = await readSet(key);
+        await callStorage('set', { [key]: Object.assign({}, set, changes) });
+    }, callback);
+}
+
+function addSet(key, set, callback) {
+    queueStorage(function () { return callStorage('set', { [key]: set }); }, callback);
+}
+
+function removeSets(keys, callback) {
+    queueStorage(function () { return callStorage('remove', keys); }, callback);
 }
 
 function getRandomStorageId() {
-    return 'set_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+    return 'set_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
 }
 
-if (typeof chrome !== 'undefined' && chrome.tabs) {
-    chrome.tabs.query({ 'active': true, 'currentWindow': true }, function (tab) {
-        tab_url = tab[0].url;
-        refreshSetsList(tab_url);
+/* Current page */
+
+// The tab is undefined when there is none
+function getActiveTab(callback) {
+    chrome.tabs.query({ active: true, currentWindow: true }, function (tabs) {
+        callback(tabs && tabs[0]);
     });
 }
 
-if (typeof $ !== 'undefined') $(document).ready(function () {
-    setCurrentFilter();
-    
-    $("#viewSets").click(function () {
-        $('#sets').addClass('allsets');
-        refreshSetsList();
-    });
-
-    $("#import").click(function () {
-		$('#txtImportFormJson').val('');
-        $('#importBlock').show();
-    });
-
-    $("#btnImportSave").click(function () {
-        var importedForm;
-        try {
-            importedForm = JSON.parse($('#txtImportFormJson').val());
-        } catch (_e) {
-            showError('Invalid JSON');
+// The callback only runs if the page handled the message; failures are shown to the user.
+function sendToPage(message, callback) {
+    getActiveTab(function (tab) {
+        if (!tab || !tab.url) {
+            showError('Forms on this page cannot be saved or restored.');
             return;
         }
 
-        if (!validateSetSettings(importedForm)) {
-            showError('Invalid form data structure');
-            return;
-        }
+        chrome.tabs.sendMessage(tab.id, message, function (response) {
+            if (chrome.runtime.lastError || !response) {
+                showError('Cannot access this page. Reload it and try again. Browser pages are not supported.');
+            } else if (response.error) {
+                showError('Error: ' + (response.message || 'unknown problem on the page'));
+            } else {
+                callback(response, tab);
+            }
+        });
+    });
+}
 
+/* List of sets */
+
+function sortBy(property) {
+    return function (a, b) {
+        return String(a[property] || '').localeCompare(String(b[property] || ''));
+    };
+}
+
+function isShowingAll() {
+    return byId('sets').classList.contains('allsets');
+}
+
+function refreshSetsList() {
+    var refresh = ++latestRefresh;
+
+    function render(sets) {
+        // Skip if another refresh, possibly for the other view, has been started since
+        if (refresh === latestRefresh) renderSets(sets);
+    }
+
+    if (isShowingAll()) {
+        getAllSets(render);
+        return;
+    }
+
+    getActiveTab(function (tab) {
+        if (tab && tab.url) {
+            getSetsForCurrentUrl(tab.url, render);
+        } else {
+            render([]);
+        }
+    });
+}
+
+function renderSets(sets) {
+    var showAll = isShowingAll();
+    var table = byId('sets');
+
+    sets.sort(sortBy(showAll ? 'url' : 'name'));
+    table.querySelector('tbody').replaceChildren(...sets.map(function (set) {
+        return createRow(set, showAll);
+    }));
+    table.querySelector('th.url').hidden = !showAll;
+    table.hidden = !sets.length;
+
+    byId('nosets').textContent = showAll ? 'No saved sets' : 'No saved sets for this URL (check filter)';
+    byId('nosets').hidden = sets.length > 0;
+    byId('clearall').disabled = showAll || !sets.length;
+    byId('viewSets').textContent = showAll ? 'View sets for this page' : 'View all saved sets';
+}
+
+function createButton(label, icon, text) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.title = label;
+    button.setAttribute('aria-label', label);
+
+    if (icon) {
+        var i = document.createElement('i');
+        i.className = icon;
+        button.append(i, ' ');
+    }
+    if (text) {
+        var span = document.createElement('span');
+        span.textContent = text;
+        button.append(span);
+    }
+    return button;
+}
+
+function createNameButton(name) {
+    return createButton('Rename ' + name, null, name || '(no name)');
+}
+
+function createCell(className, content) {
+    var cell = document.createElement('td');
+    cell.className = className;
+    cell.append(content);
+    return cell;
+}
+
+function createRow(set, showAll) {
+    var row = document.createElement('tr');
+    var submit = set.autoSubmit ? 'Yes' : 'No';
+    var hotkey = set.hotkey || 'none';
+
+    row.dataset.key = set.key;
+    row.append(
+        createCell('restore', createButton('Restore', showAll ? null : 'icon-arrow-up', 'Restore')),
+        createCell('setName', createNameButton(set.name || '')),
+        createCell('submit', createButton('Submit form after restoring: ' + submit, set.autoSubmit ? 'icon-ok' : 'icon-remove', submit)),
+        createCell('remove', createButton('Delete', 'icon-trash')),
+        createCell('export', createButton('Export', 'icon-share-alt')),
+        createCell('hotkey', createButton('Hotkey: ' + hotkey, null, hotkey))
+    );
+    row.querySelector('.submit').classList.toggle('active', Boolean(set.autoSubmit));
+
+    if (showAll) {
+        // Sets of other pages must not be filled into this one
+        row.querySelector('.restore').classList.add('disabled');
+        row.querySelector('.restore button').disabled = true;
+        row.append(createUrlCell(String(set.url || '')));
+    }
+    return row;
+}
+
+function createUrlCell(url) {
+    var cell = createCell('url', url);
+
+    if (isLinkable(url)) {
+        var link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = url;
+        cell.replaceChildren(link);
+    }
+    cell.title = url;
+    return cell;
+}
+
+/* Validation */
+
+function parseUrlOrNull(value) {
+    try {
+        return new URL(value);
+    } catch (_e) {
+        return null;
+    }
+}
+
+function isLinkable(value) {
+    var url = parseUrlOrNull(value);
+    return url !== null && LINK_PROTOCOLS.includes(url.protocol);
+}
+
+// Accepts what the URL filter in utils.js can match: "*", http(s) and file URLs, and host[:port][/path]
+function isMatchableUrl(value) {
+    if (value === '*' || isLinkable(value)) {
+        return true;
+    }
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || /^[/\\]/.test(value)) {
+        return false;
+    }
+
+    // "javascript:alert(1)" and the like fail here, because the part after the colon is not a port
+    var url = parseUrlOrNull('https://' + value);
+    return url !== null && !url.username && !url.password;
+}
+
+function isPlainObject(value) {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isStringOrNull(value) {
+    return value === null || typeof value === 'string';
+}
+
+function isFieldValue(value) {
+    return isStringOrNull(value) || (Array.isArray(value) && value.every(function (item) {
+        return isStringOrNull(item) ||
+            (Array.isArray(item) && item.every(function (option) { return typeof option === 'string'; }));
+    }));
+}
+
+function isValidContent(content) {
+    try {
+        var fields = JSON.parse(content);
+        return isPlainObject(fields) && Object.values(fields).every(isFieldValue);
+    } catch (_e) {
+        return false;
+    }
+}
+
+// Returns a message for the user, or null if the set can be imported.
+function findImportProblem(set) {
+    var types = { name: 'string', url: 'string', content: 'string', hotkey: 'string', submitQuery: 'string', autoSubmit: 'boolean' };
+
+    if (!isPlainObject(set)) {
+        return 'expected the JSON of one exported set';
+    }
+
+    for (var required of ['name', 'url', 'content']) {
+        if (!Object.hasOwn(set, required)) return '"' + required + '" is missing';
+    }
+
+    for (var field of Object.keys(set)) {
+        if (!Object.hasOwn(types, field)) return 'unknown field "' + field + '"';
+        if (typeof set[field] !== types[field]) return '"' + field + '" must be a ' + types[field];
+    }
+
+    if (!isMatchableUrl(set.url)) {
+        return '"url" must be a web address, a file URL or *';
+    }
+    if (!isValidContent(set.content)) {
+        return '"content" is not valid form data';
+    }
+    return null;
+}
+
+function isValidSelector(selector) {
+    try {
+        document.querySelector(selector);
+        return true;
+    } catch (_e) {
+        return false;
+    }
+}
+
+/* Actions */
+
+function storeForm() {
+    hideBlocks();
+    sendToPage({ action: 'store' }, function (response, tab) {
         var key = getRandomStorageId();
 
-        chrome.storage.local.set({[key]: importedForm}, function() {
-            $('#importBlock').hide();
-            refreshSetsList(tab_url);
+        addSet(key, {
+            url: tab.url,
+            autoSubmit: false,
+            submitQuery: '',
+            content: response.content,
+            name: key,
+            hotkey: ''
+        }, refreshSetsList);
+    });
+}
+
+function importSet() {
+    var set;
+
+    try {
+        set = JSON.parse(byId('txtImportFormJson').value.trim());
+    } catch (_e) {
+        showError('Cannot import: this is not valid JSON. Paste the complete text of an export.');
+        return;
+    }
+
+    var problem = findImportProblem(set);
+    if (problem) {
+        showError('Cannot import: ' + problem + '.');
+        return;
+    }
+
+    addSet(getRandomStorageId(), set, function () {
+        hideBlocks();
+        refreshSetsList();
+    });
+}
+
+function clearShownSets() {
+    var keys = Array.from(document.querySelectorAll('#sets tbody tr'), function (row) { return row.dataset.key; });
+
+    if (isShowingAll() || !keys.length) {
+        return;
+    }
+
+    hideBlocks();
+    if (confirm('Delete all sets shown for this page (' + keys.length + ')?')) {
+        removeSets(keys, refreshSetsList);
+    }
+}
+
+function toggleView() {
+    hideError();
+    hideBlocks();
+    setMenuOpen(false);
+    byId('sets').classList.toggle('allsets');
+    refreshSetsList();
+}
+
+function showCurrentFilter() {
+    chrome.storage.local.get(FILTER_KEY, function (items) {
+        var filter = items && items[FILTER_KEY];
+        var current = filter === FILTER_BY_PATH || filter === FILTER_BY_FULL ? filter : FILTER_BY_DOMAIN;
+
+        document.querySelectorAll('a.filter').forEach(function (link) {
+            link.querySelector('i').classList.toggle('icon-ok', link.id === current);
+            link.setAttribute('aria-current', String(link.id === current));
         });
     });
+}
 
-    $("#clearall").click(function () {
-        if ($(this).hasClass('disabled')) {
+function setFilter(filter) {
+    queueStorage(function () { return callStorage('set', { [FILTER_KEY]: filter }); }, function () {
+        showCurrentFilter();
+        refreshSetsList();
+    });
+}
+
+function restoreSet(key) {
+    getSet(key, function (set) {
+        sendToPage({ action: 'fill', setSettings: set }, function () { window.close(); });
+    });
+}
+
+function toggleAutoSubmit(key) {
+    getSet(key, function (set) {
+        if (set.autoSubmit) {
+            updateSet(key, { autoSubmit: false }, refreshSetsList);
             return;
         }
 
-        getSetsForCurrentUrl(tab_url, function(sets) {
-            for (var i = 0; i < sets.length; i++) {
-                chrome.storage.local.remove(sets[i].key);
-            }
+        var query = prompt('Enter a CSS selector for the submit button to click automatically', set.submitQuery || DEFAULT_SUBMIT_QUERY);
+        query = query && query.trim();
 
-            refreshSetsList(tab_url);
-        });
+        if (!query) {
+            return;
+        }
+        if (!isValidSelector(query)) {
+            showError('Not a valid CSS selector: ' + query);
+            return;
+        }
+        updateSet(key, { submitQuery: query, autoSubmit: true }, refreshSetsList);
     });
+}
 
-    $("#store").click(function () {
-        sendMessage({ "action": 'store' }, function readResponse(obj) {
-            if (!obj || chrome.runtime.lastError || obj.error) {
+function exportSet(key) {
+    getSet(key, function (set) {
+        openBlock('exportBlock', 'txtFormJson', JSON.stringify(set));
+    });
+}
 
-                if (chrome.runtime.lastError) {
-                    showError('Error :( Something wrong with current tab. Try to reload it.');
-                } else if (!obj) {
-                    showError('Error :( Null response from content script');
-                } else if (obj.error) {
-                    showError('Error :\' ( ' + obj.message);
-                }
+function editHotkey(key) {
+    getSet(key, function (set) {
+        editedKey = key;
+        byId('hHotkey').textContent = 'Type your hotkey for ' + (set.name || '(no name)');
+        openBlock('hotkeyBlock', 'txtHotkey', set.hotkey || '');
+    });
+}
 
+function saveHotkey() {
+    hideBlocks();
+    updateSet(editedKey, { hotkey: byId('txtHotkey').value.trim() }, refreshSetsList);
+}
+
+function editName(key, cell) {
+    getSet(key, function (set) {
+        if (cell.querySelector('input')) {
+            return;
+        }
+
+        var original = set.name || '';
+        var saved = original;
+        var isEditing = true;
+        var input = document.createElement('input');
+
+        function save(name) {
+            if (name !== saved) {
+                saved = name;
+                updateSet(key, { name: name });
+            }
+        }
+
+        function typedName() {
+            return input.value.trim() || original;
+        }
+
+        // Only this cell is redrawn: replacing the whole list on blur would
+        // swallow the click on another button that caused the blur.
+        function finish(name) {
+            // Removing the focused input triggers another blur event
+            if (!isEditing) return;
+            isEditing = false;
+            save(name);
+            cell.replaceChildren(createNameButton(name));
+        }
+
+        input.type = 'text';
+        input.className = 'txtSetName';
+        input.setAttribute('aria-label', 'Set name');
+        input.value = original;
+
+        // Saved on every change because closing the popup does not reliably fire blur
+        input.addEventListener('input', function () { save(typedName()); });
+        input.addEventListener('blur', function () { finish(typedName()); });
+        input.addEventListener('keydown', function (event) {
+            if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) {
                 return;
-            } else {
-                $('#error').hide();
             }
-
-            var key = getRandomStorageId();
-
-            var setSettings = {
-				url: tab_url,
-                autoSubmit: false,
-                submitQuery: '',
-                content: obj.content,
-                name: key,
-                hotkey: ''
-            };
-
-            chrome.storage.local.set({[key]: setSettings}, function(){
-                if (chrome.runtime.lastError) {
-                    showError('Storage full. Delete some sets and try again.');
-                    return;
-                }
-                refreshSetsList(tab_url);
-            });
+            // Keeps Escape from closing the popup and Enter from pressing the button focused below
+            event.preventDefault();
+            finish(event.key === 'Enter' ? typedName() : original);
+            cell.querySelector('button').focus();
         });
+
+        cell.replaceChildren(input);
+        input.focus();
+        input.select();
     });
+}
 
-    var sets = $('#sets');
+function handleRowClick(event) {
+    var cell = event.target.closest('td');
 
-    sets.on("click", 'td', function (event) {
-        $('div.block').hide();
-    });
+    if (!cell || cell.querySelector('input')) {
+        return;
+    }
 
-    sets.on("click", 'td.restore:not(.disabled)', function (event) {
-        var key = $(this).parents('tr').data('key');
+    var key = cell.parentElement.dataset.key;
+    hideBlocks();
 
-        chrome.storage.local.get(key, function(items) {
-            var setSettings = items[key];
-            sendMessage({ action: 'fill', setSettings: setSettings }, function(response) {
-                window.close();
-            });
+    if (cell.matches('.restore:not(.disabled)')) restoreSet(key);
+    else if (cell.matches('.setName')) editName(key, cell);
+    else if (cell.matches('.submit')) toggleAutoSubmit(key);
+    else if (cell.matches('.remove')) removeSets([key], refreshSetsList);
+    else if (cell.matches('.export')) exportSet(key);
+    else if (cell.matches('.hotkey')) editHotkey(key);
+}
+
+function init() {
+    function onClick(id, handler) {
+        byId(id).addEventListener('click', function (event) {
+            event.preventDefault();
+            handler();
         });
+    }
+
+    onClick('store', storeForm);
+    onClick('import', function () { openBlock('importBlock', 'txtImportFormJson', ''); });
+    onClick('btnImportSave', importSet);
+    onClick('btnImportClose', hideBlocks);
+    onClick('btnExportClose', hideBlocks);
+    onClick('btnHotkeySave', saveHotkey);
+    onClick('btnHotkeyCancel', hideBlocks);
+    onClick('clearall', clearShownSets);
+    onClick('viewSets', toggleView);
+    [FILTER_BY_DOMAIN, FILTER_BY_PATH, FILTER_BY_FULL].forEach(function (filter) {
+        onClick(filter, function () { setFilter(filter); });
     });
-    
-    sets.on("click", 'td.submit', function (event) {
-        var td = $(this);
-        var tr = td.parents('tr');
+    onClick('menuToggle', function () { setMenuOpen(byId('menu').hidden); });
 
-        if (td.hasClass('active')) {
-                saveValue(tr, 'autoSubmit', false);
-                td.removeClass('active');
-                refreshSetsList(tab_url);
-                return;
-            }
-
-            getValue(tr, 'submitQuery', function(oldQuery) {
-                oldQuery = oldQuery ? oldQuery : 'input[type=submit]';
-
-                var query = prompt('Enter jquery selector for submit button to auto click', oldQuery);
-                if (query) {
-                    saveValue(tr, 'submitQuery', query);
-                    saveValue(tr, 'autoSubmit', true);
-                    td.addClass('active');
-                } else {
-                    td.removeClass('active');
-                }
-
-                refreshSetsList(tab_url);
-            });
-        
+    document.addEventListener('click', function (event) {
+        if (!event.target.closest('#menu, #menuToggle')) setMenuOpen(false);
     });
-
-    sets.on("click", 'td.remove', function (event) {
-        var key = $(this).parents('tr').data('key');
-        chrome.storage.local.remove(key, function() {
-            refreshSetsList(tab_url);
-        });
-        
-        event.stopPropagation();
-    });
-
-    sets.on("click", 'td.export', function (event) {
-        var exportBlock = $('#exportBlock');
-
-        if (exportBlock.is(':visible')) {
-            exportBlock.hide();
-            return;
-        }
-
-        var td = $(this);
-        var tr = td.parents('tr');
-        var key = tr.data('key');
-
-        chrome.storage.local.get(key, function(items) {
-            var formJson = JSON.stringify(items[key]);
-
-            td.addClass('active');
-            exportBlock.show();
-
-            exportBlock.find('#txtFormJson').val(formJson).focus().select();
-        });
-    });
-    
-    sets.on("click", 'td.hotkey', function (event) {
-        var hotkeyBlock = $('#hotkeyBlock');
-        
-        if (hotkeyBlock.is(':visible')) {
-            hotkeyBlock.hide();
-            return;
-        }
-        
-        var td = $(this);
-        var tr = td.parents('tr');
-
-        getValue(tr, 'hotkey', function(value) {
-            td.addClass('active');
-            hotkeyBlock.show();
-            hotkeyBlock.find('#txtHotkey').val(value || '').focus().select();
-        });
-    });
-    
-    sets.on("click", 'td.setName', function (event) {
-        var td = $(this);
-        if (td.find('input').length) {
-            return;
-        }
-        
-        var tr = td.parents('tr');
-        var input = $('<input type="text" class="span1 txtSetName" />');
-
-        getValue(tr, 'name', function(value) {
-            input.val(value || '');
-            td.empty().append(input).find('input').focus().select();
-        });
-    });
-    
-    sets.on("keyup", 'input.txtSetName', function (e) {
-        var textbox = $(this);
-        var value = textbox.val();
-
-        if (!value) {
-            return;
-        }
-
-        var code = e.keyCode || e.which;
-        var tr = textbox.parents('tr');
-
-        if (code == 13) { //Enter keycode
-            clearTimeout(nameEditTimer);
-            var td = textbox.parents('td');
-            saveValue(tr, 'name', value);
-            td.text(value);
-        } else {
-            clearTimeout(nameEditTimer);
-            nameEditTimer = setTimeout(function() {
-                saveValue(tr, 'name', value);
-            }, 500);
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && !byId('menu').hidden) {
+            // Close only the menu, not the popup
+            event.preventDefault();
+            setMenuOpen(false);
+            byId('menuToggle').focus();
         }
     });
-    
-    $('#hotkeyBlock').on("keyup", '#txtHotkey', function (e) {
-        var code = e.keyCode || e.which;
-        if (code == 13) { //Enter keycode
-            $('#btnHotkeySave').click();
-        }
-    });
-    
-    $('#btnHotkeySave').click(function() {
-        $('#hotkeyBlock').hide();
-        var tr = $('#sets td.hotkey.active').parents('tr');
-        var hotkey = $('#hotkeyBlock #txtHotkey').val();
-        saveValue(tr, 'hotkey', hotkey);
-        refreshSetsList(tab_url);
-        sendMessage({ "action": 'rebind' }, function(response) { });
-    });
-    
-    $('#btnHotkeyCancel').click(function () {
-        $('#hotkeyBlock').hide();
-    });
-        
-    $('#btnExportClose').click(function () {
-        $('#exportBlock').hide();
-    });
-    
-    $('#btnImportClose').click(function () {
-        $('#importBlock').hide();
-    });
 
-    $('a.filter').click(function () {
-        var link = $(this);
-        var value = link.attr('id');
-
-        chrome.storage.local.get('filter', function(result) {
-            var currentFilter = result.filter;
-            if (currentFilter !== value) {
-                $('a.filter').not(link).find('i').remove();
-
-            chrome.storage.local.set({'filter': value }, function(){
-                link.prepend('<i class="icon-ok"></i> ');
-                refreshSetsList(tab_url);
-            });
-            }
-        });
-        event.stopPropagation();
+    byId('txtHotkey').addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') saveHotkey();
     });
+    byId('sets').querySelector('tbody').addEventListener('click', handleRowClick);
 
-    sets
-      .on("mousedown", 'tbody td', function(event) {
-        $(this).addClass('clicked');
-    }).on("mouseup", 'tbody td', function(event) {
-        $(this).removeClass('clicked');
-    });
-});
+    showCurrentFilter();
+    refreshSetsList();
+}
 
-if (typeof module !== 'undefined') module.exports = { sortBy, validateSetSettings, escapeHtml, getRandomStorageId, getAllSets };
-
+if (typeof module !== 'undefined') module.exports = { init, refreshSetsList, updateSet, sortBy, findImportProblem, isMatchableUrl, getRandomStorageId };
+else document.addEventListener('DOMContentLoaded', init);

@@ -2,16 +2,12 @@ import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 import { createChromeMock } from './helpers/chrome-mock.js';
 
-// Load parseUri and utils first so their globals are available
-const { parseUri } = require('../javascripts/parseuri.js');
-globalThis.parseUri = parseUri;
-
-const { fits, getSetsForCurrentUrl, FILTER_BY_DOMAIN } = require('../javascripts/utils.js');
-globalThis.fits = fits;
+// background.js gets these from utils.js via importScripts
+const { getSetsForCurrentUrl, FILTER_BY_DOMAIN } = require('../javascripts/utils.js');
 globalThis.getSetsForCurrentUrl = getSetsForCurrentUrl;
 globalThis.FILTER_BY_DOMAIN = FILTER_BY_DOMAIN;
 
-const { getHotkeys } = require('../javascripts/background.js');
+const { getHotkeys, handleMessage } = require('../javascripts/background.js');
 
 describe('getHotkeys()', () => {
     beforeEach(() => {
@@ -56,5 +52,38 @@ describe('getHotkeys()', () => {
                 resolve();
             });
         });
+    });
+});
+
+describe('handleMessage()', () => {
+    beforeEach(() => {
+        globalThis.chrome = createChromeMock({
+            'set_1': { name: 'Bank', url: 'https://bank.com/login', content: '{"pw":"secret"}', hotkey: 'ctrl+1' },
+        });
+    });
+
+    it('replies with the set bound to the pressed hotkey', () => {
+        const sendResponse = vi.fn();
+        const isAsync = handleMessage({ action: 'hotkey', code: 'ctrl+1', url: 'https://bank.com/' }, {}, sendResponse);
+        expect(isAsync).toBe(true);
+        expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bank', key: 'set_1' }));
+    });
+
+    it('replies with null for an unknown hotkey', () => {
+        const sendResponse = vi.fn();
+        handleMessage({ action: 'hotkey', code: 'ctrl+9', url: 'https://bank.com/' }, {}, sendResponse);
+        expect(sendResponse).toHaveBeenCalledWith(null);
+    });
+
+    it('does not hand a set to a page that only mentions the saved host in its URL', () => {
+        const sendResponse = vi.fn();
+        handleMessage({ action: 'hotkey', code: 'ctrl+1', url: 'https://evil.com/?q=@bank.com' }, {}, sendResponse);
+        expect(sendResponse).toHaveBeenCalledWith(null);
+    });
+
+    it('ignores unknown actions', () => {
+        const sendResponse = vi.fn();
+        expect(handleMessage({ action: 'nope' }, {}, sendResponse)).toBe(false);
+        expect(sendResponse).not.toHaveBeenCalled();
     });
 });
