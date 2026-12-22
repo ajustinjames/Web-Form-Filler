@@ -1,83 +1,72 @@
 import globals from 'globals';
 
+// Extension sources are classic scripts that share one global scope per context.
+// Each block lists the globals other files provide to that context.
+const sourceRules = {
+    'no-unused-vars': ['error', { args: 'none', caughtErrorsIgnorePattern: '^_' }],
+    'no-undef': 'error',
+    'no-redeclare': ['error', { builtinGlobals: false }],
+    'no-implied-eval': 'error',
+    eqeqeq: 'error',
+};
+
+const extensionGlobals = { chrome: 'readonly', module: 'writable' };
+
+const utilsGlobals = {
+    getAllSets: 'readonly',
+    getSetsForCurrentUrl: 'readonly',
+    FILTER_BY_DOMAIN: 'readonly',
+    FILTER_BY_PATH: 'readonly',
+    FILTER_BY_FULL: 'readonly',
+    FILTER_KEY: 'readonly',
+    isSet: 'readonly',
+};
+
+const encryptionGlobals = {
+    ENCRYPTION_KEY: 'readonly',
+    createKeyText: 'readonly',
+    importKey: 'readonly',
+    encryptSet: 'readonly',
+    decryptSet: 'readonly',
+};
+
 export default [
-    // Test files: Node + Vitest globals
+    { ignores: ['node_modules/', 'dist/', '**/*.min.js', 'test-results/', 'playwright-report/'] },
     {
-        files: ['tests/**/*.js'],
+        files: ['javascripts/*.js'],
         languageOptions: {
-            ecmaVersion: 2020,
-            sourceType: 'module',
-            globals: {
-                ...globals.node,
-                describe: 'readonly',
-                it: 'readonly',
-                expect: 'readonly',
-                vi: 'readonly',
-                beforeEach: 'readonly',
-                afterEach: 'readonly',
-                beforeAll: 'readonly',
-                afterAll: 'readonly',
-            },
+            ecmaVersion: 2022,
+            sourceType: 'script',
+            globals: { ...globals.browser, ...extensionGlobals },
         },
+        rules: sourceRules,
     },
-    // Content scripts and popup: browser + chrome extension globals
     {
-        files: ['javascripts/popup.js', 'javascripts/content_script.js', 'javascripts/deserialize.js'],
-        languageOptions: {
-            ecmaVersion: 2020,
-            globals: {
-                ...globals.browser,
-                chrome: 'readonly',
-                Mousetrap: 'readonly',
-                $: 'readonly',
-                jQuery: 'readonly',
-                FILTER_BY_DOMAIN: 'readonly',
-                getSetsForCurrentUrl: 'readonly',
-                module: 'writable',
-            },
-        },
-        rules: {
-            'no-unused-vars': ['warn', { args: 'none', caughtErrorsIgnorePattern: '^_' }],
-            'no-undef': 'error',
-            'no-redeclare': 'error',
-        },
+        files: ['javascripts/popup.js'],
+        languageOptions: { globals: { ...utilsGlobals, ...encryptionGlobals } },
     },
-    // Service worker: has importScripts and utils globals (loaded via importScripts)
     {
         files: ['javascripts/background.js'],
+        languageOptions: { globals: { ...globals.serviceworker, ...utilsGlobals, ...encryptionGlobals } },
+    },
+    {
+        files: ['javascripts/content_script.js'],
         languageOptions: {
-            ecmaVersion: 2020,
             globals: {
-                ...globals.serviceworker,
-                chrome: 'readonly',
-                importScripts: 'readonly',
-                parseUri: 'readonly',
-                getSetsForCurrentUrl: 'readonly',
-                FILTER_BY_DOMAIN: 'readonly',
-                module: 'writable',
+                Mousetrap: 'readonly',
+                serializeForm: 'readonly',
+                fillFields: 'readonly',
+                replaceParameters: 'readonly',
             },
-        },
-        rules: {
-            'no-undef': 'error',
         },
     },
-    // utils.js: shared utilities, getSetsForCurrentUrl is used by popup.js
     {
-        files: ['javascripts/utils.js'],
+        files: ['tests/**/*.js', 'scripts/**/*.js', '*.config.js'],
         languageOptions: {
-            ecmaVersion: 2020,
-            globals: {
-                ...globals.browser,
-                chrome: 'readonly',
-                parseUri: 'readonly',
-                FILTER_BY_DOMAIN: 'writable',
-                getSetsForCurrentUrl: 'writable',
-                module: 'writable',
-            },
+            ecmaVersion: 2024,
+            sourceType: 'module',
+            globals: { ...globals.node, ...globals.browser, ...globals.vitest, chrome: 'readonly' },
         },
-        rules: {
-            'no-unused-vars': 'off',
-            'no-undef': 'error',
-        },
+        rules: sourceRules,
     },
 ];

@@ -1,161 +1,150 @@
-if (typeof $ !== 'undefined') $.fn.serializeForm = function() {
-    //Create an object to hold the data, this is the same type of object that is expected by $.post
-    var formparams = {};
-    this.each(function() {
-        $(':input', this).not('button, input[type=image], input[type=submit], input[type=hidden], input[type=button]').each(function() {
-            
-            var input = $(this);
-            
-            if (!input.attr('id') && !input.attr('name')) {
-                console.error('Filler error: an input does not have id or name attribute. Skipping');
-                return true;
-            }
-            
-            var name = input.attr('id');
-            name = (name) ? name : input.attr('name'); //If the ID isn't valid, use the name attribute
-            var value = input.val();
-            
-            if (!value) {
-                return;
-            }
-            
-            var type = input.attr('type');
-            
-            if ('checkbox' == type) {
-                formparams[name] = this.checked ? 'true' : 'false';
-            }
-            else if ('radio' == type) {
-                //Radio buttons only care about the checked one
-                if (this.checked) {
-                    formparams[name] = value;
-                }
-            }
-            else {
-                //Ignore ASP.NET Crap
-                if (!name)
-                    return;
-                
-                if (name.match(/__.+/))
-                    return;
-                
-                //Do we already have a value for this?
-                if (formparams[name] === undefined) {
-                    formparams[name] = value;
-                }
-                else {
-                    formparams[name] += ',' + value;
-                }
+// Calls back only when the background answered.
+function askBackground(message, callback) {
+    try {
+        chrome.runtime.sendMessage(message, function (response) {
+            if (!chrome.runtime.lastError) {
+                callback(response);
             }
         });
-    });
-    return formparams;
-};
+    } catch (_e) {
+        // The extension was reloaded or removed and this script is orphaned:
+        // stop swallowing the page's key presses.
+        Mousetrap.reset();
+    }
+}
 
-if (typeof chrome !== 'undefined' && chrome.runtime) {
-    chrome.runtime.onMessage.addListener(function(request, sender, sendResponse) {
+function bindHotkeys() {
+    askBackground({ action: 'gethotkeys', url: location.href }, function (hotkeys) {
+        if (!Array.isArray(hotkeys)) {
+            return;
+        }
+
+        Mousetrap.reset();
+        Mousetrap.bind(hotkeys, handleHotkey);
+    });
+}
+
+function handleHotkey(event, hotkey) {
+    // Pages can dispatch fake key events; only a real key press may release saved data
+    if (event.isTrusted !== true) {
+        return true;
+    }
+
+    askBackground({ action: 'hotkey', code: hotkey, url: location.href }, function (set) {
+        try {
+            fillForm(set);
+        } catch (e) {
+            console.warn('Web Form Filler: ' + e.message);
+        }
+    });
+
+    // Tells Mousetrap to prevent the browser's default action
+    return false;
+}
+
+// Option on a Mac types characters (option+l is "@" on a German keyboard), and so do dead keys.
+// Such a key press reports the character instead of the key named in the hotkey.
+function isTypingWithAlt(event, combo) {
+    return event.altKey && !event.ctrlKey && !event.metaKey &&
+        (event.key === 'Dead' || (event.key.length === 1 && event.key.toLowerCase() !== combo.slice(-1)));
+}
+
+// Mousetrap ignores hotkeys while a form field has focus, which is where focus usually is.
+// Let combos with a modifier other than shift through, unless they type something.
+function allowModifierHotkeysInFields() {
+    // Only the prototype works: Mousetrap.stopCallback is a wrapper that key handling never uses
+    var defaultStopCallback = Mousetrap.prototype.stopCallback;
+
+    Mousetrap.prototype.stopCallback = function (event, element, combo) {
+        if (/\b(ctrl|alt|option|meta|command|mod)\+/.test(combo) && !isTypingWithAlt(event, combo)) {
+            // AltGr looks like ctrl+alt on Windows but types characters such as @
+            return event.getModifierState('AltGraph');
+        }
+
+        return defaultStopCallback.apply(this, arguments);
+    };
+}
+
+function fillForm(set) {
+    if (!set) {
+        throw new Error('Saved set not found');
+    }
+
+    var data = JSON.parse(set.content);
+
+    if (typeof data !== 'object' || data === null) {
+        throw new Error('Saved set has no form data');
+    }
+
+    Object.keys(data).forEach(function (key) {
+        data[key] = replaceParameters(data[key]);
+    });
+
+    fillFields(document, data);
+
+    if (set.autoSubmit) {
+        submitForm(set.submitQuery);
+    }
+}
+
+function submitForm(query) {
+    if (!query) {
+        alert('Invalid submit query selector');
+        return;
+    }
+
+    try {
+        var button = document.querySelector(query);
+
+        if (button) {
+            button.click();
+        } else {
+            alert('Submit button query returned no results');
+        }
+    } catch (e) {
+        alert('Error in submit query: ' + e.message);
+    }
+}
+
+function handleMessage(request, sender, sendResponse) {
+    try {
         switch (request.action) {
             case 'store':
-                try {
-                    var inputs = $('body').serializeForm();
-                    sendResponse({ content: JSON.stringify(inputs) });
-                }
-                catch (e) {
-                    sendResponse({ error: true, message: e.message });
-                }
+                // document rather than document.body, which may not exist
+                sendResponse({ content: JSON.stringify(serializeForm(document)) });
                 break;
 
             case 'fill':
                 fillForm(request.setSettings);
                 sendResponse({});
                 break;
-
-            case 'rebind':
-                bindHotkeys();
-                break;
         }
+    } catch (e) {
+        sendResponse({ error: true, message: e.message });
+    }
+}
+
+function getBinding(set) {
+    return set && set.hotkey ? set.hotkey + ' ' + set.url : '';
+}
+
+// Runs in every open tab on every write (each keystroke of a rename, for one),
+// so only ask for the hotkeys again when they may differ.
+function handleStorageChange(changes, area) {
+    var affectsHotkeys = Object.keys(changes).some(function (key) {
+        return key === 'filter' || getBinding(changes[key].oldValue) !== getBinding(changes[key].newValue);
     });
 
+    if (area === 'local' && affectsHotkeys) {
+        bindHotkeys();
+    }
+}
+
+if (typeof chrome !== 'undefined' && chrome.runtime) {
+    chrome.runtime.onMessage.addListener(handleMessage);
+    chrome.storage.onChanged.addListener(handleStorageChange);
+    allowModifierHotkeysInFields();
     bindHotkeys();
 }
 
-function bindHotkeys ()
-{
-    chrome.runtime.sendMessage({ 'action': 'gethotkeys', url: location.href }, function(hotkeys) {
-        Mousetrap.reset();
-        Mousetrap.bind(hotkeys, function(e, code) {
-            chrome.runtime.sendMessage({ 'action': 'hotkey', code: code, url: location.href }, function(setSettings) {
-                if (!setSettings) {
-                    alert('Hotkey not found');
-                    return;
-                }
-
-                fillForm(setSettings);
-            });
-            
-            return false;
-        });
-    });
-}
-
-function fillForm (setSettings)
-{
-    var data = JSON.parse(setSettings.content);
-    
-    // parse parameters
-    for (var name in data) {
-        data[name] = replaceParameters(data[name]);
-    }
-    
-    $('body').deserialize(data);
-    
-    if (setSettings.autoSubmit) {
-        try {
-            var query = setSettings.submitQuery;
-            if (!query || query.indexOf('<') !== -1) {
-                alert('Invalid submit query selector');
-            } else {
-                var submitButtons = document.querySelectorAll(query);
-                if (submitButtons.length) {
-                    submitButtons[0].click();
-                } else {
-                    alert('Submit button query returned no results');
-                }
-            }
-        }
-        catch (e) {
-            alert('Error in submit query: ' + e.message);
-        }
-    }
-}
-
-function replaceParameters (value)
-{
-    return value.replace(/\{(?<func>[a-z0-9]+?)(?:\:(?<param1>[a-z0-9]+?))?(?:\:(?<param2>[a-z0-9]+?))?\}/gi, function() {
-        const { func, param1, param2 } = [...arguments].pop();
-        
-        switch (func) {
-            case 'randomNumber':
-                return randomStringGenerator('0123456789', param1, param2);
-            case 'randomAlpha':
-                return randomStringGenerator('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', param1, param2);
-            case 'randomAlphanumeric':
-                return randomStringGenerator('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', param1, param2);
-        }
-    });
-}
-
-function randomStringGenerator (pool, minLength, maxLength) {
-    minLength = Number(minLength);
-    maxLength = maxLength ? Number(maxLength) : undefined;
-    var length = maxLength
-        ? minLength + Math.round(Math.random() * (maxLength - minLength))
-        : minLength;
-    var result = '';
-    var poolLength = pool.length;
-    for (var i = 0; i < length; i++) {
-        result += pool.charAt(Math.floor(Math.random() * poolLength));
-    }
-    return result;
-}
-
-if (typeof module !== 'undefined') module.exports = { replaceParameters, randomStringGenerator };
+if (typeof module !== 'undefined') module.exports = { bindHotkeys, handleHotkey, handleMessage, handleStorageChange };

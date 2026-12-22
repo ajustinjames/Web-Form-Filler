@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Colors and fonts come from the popup's design tokens. Point these at the new files if the popup changes to another design system. -->
+<link rel="stylesheet" href="../../vendor/hardline/tokens.css">
+<style>
+    @font-face { font-family: "Inter"; font-weight: 100 900; src: url("../../vendor/inter/inter-latin.woff2") format("woff2"); }
+    @font-face { font-family: "JetBrains Mono"; font-weight: 100 800; src: url("../../vendor/jetbrains-mono/jetbrains-mono-latin.woff2") format("woff2"); }
+
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { display: flex; flex-direction: column; height: 100vh; margin: 0; padding: 56px 64px; overflow: hidden; background: var(--hl-alias-surface-bg-alt); color: var(--hl-alias-text-main); font-family: var(--hl-alias-font-ui); }
+    header { display: flex; align-items: flex-start; gap: 22px; }
+    #icon { width: 60px; height: 60px; }
+    h1 { margin: 0 0 8px; font-size: 44px; font-weight: 750; line-height: 1.1; letter-spacing: -0.02em; }
+    p { margin: 0; color: var(--hl-alias-text-muted); font-size: 21px; line-height: 1.4; }
+    main { position: relative; display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; padding-top: 28px; }
+    main img { display: block; border: 2px solid var(--hl-alias-surface-border); box-shadow: 8px 8px 0 #000; }
+
+    /* With a page: the page on the left, the popup over its right edge */
+    .with-page #page { position: absolute; top: 28px; left: 0; }
+    .with-page #popup { position: absolute; right: 8px; bottom: 28px; }
+
+    .dark { background: #111; color: #f0f0ec; }
+    .dark p { color: #999; }
+    .dark main img { border-color: #5a5a5a; box-shadow: 8px 8px 0 var(--hl-alias-action-bg-primary); }
+
+    .tile { justify-content: center; padding: 32px; border: 10px solid var(--hl-alias-action-bg-primary); }
+    .tile main { display: none; }
+    .tile h1 { font-size: 34px; }
+    .tile p { font-size: 17px; }
+</style>
+</head>
+<body>
+    <header><img id="icon" alt=""><div><h1></h1><p></p></div></header>
+    <main><img id="page" alt="" hidden><img id="popup" alt="" hidden></main>
+</body>
+</html>
