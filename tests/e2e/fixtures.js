@@ -24,12 +24,13 @@ export const test = base.extend({
         await use([]);
     },
 
-    context: async ({ errors }, use) => {
+    context: async ({ errors, deviceScaleFactor }, use) => {
         const profile = await mkdtemp(join(tmpdir(), 'wff-e2e-'));
         const context = await chromium.launchPersistentContext(profile, {
             ...(process.env.CHROMIUM_PATH
                 ? { executablePath: process.env.CHROMIUM_PATH }
                 : { channel: 'chromium' }),
+            deviceScaleFactor,
             args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`],
         });
         context.on('weberror', (webError) => errors.push(`page: ${webError.error().message}`));

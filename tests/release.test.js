@@ -25,9 +25,9 @@ const manifest = {
 const fixture = {
     'manifest.json': JSON.stringify(manifest),
     'popup.html': '<!-- <script src="old.js"></script> -->' +
-        '<link href="popup.css" rel="stylesheet"><link href="bootstrap/css/b.css" rel="stylesheet">' +
+        '<link href="popup.css" rel="stylesheet"><link href="vendor/x/b.css" rel="stylesheet">' +
         '<script src="javascripts/popup.js"></script><a href="#">x</a><a href="https://example.com/">y</a>',
-    'popup.css': 'body {}',
+    'popup.css': '/* url(old.woff2) */ @font-face { src: url("vendor/x/f.woff2") } i { mask: url("data:image/svg+xml,%3Csvg xmlns=\'x\'/%3E") }',
     'content.css': 'body {}',
     'javascripts/background.js': "// importScripts('gone.js')\nimportScripts('utils.js');",
     'javascripts/utils.js': '',
@@ -35,8 +35,9 @@ const fixture = {
     'javascripts/popup.js': '',
     'javascripts/package.json': '{}',
     'images/16.png': 'png',
-    'bootstrap/css/b.css': '',
-    'bootstrap/.DS_Store': '',
+    'vendor/x/b.css': '',
+    'vendor/x/f.woff2': '',
+    'vendor/.DS_Store': '',
     'tests/a.test.js': '',
     'node_modules/dep/index.js': '',
 };
@@ -100,7 +101,6 @@ describe('validateVersion', () => {
 describe('collectExtensionFiles', () => {
     it('includes only what ships', () => {
         expect(collectExtensionFiles(root)).toEqual([
-            'bootstrap/css/b.css',
             'images/16.png',
             'javascripts/background.js',
             'javascripts/content.js',
@@ -109,6 +109,8 @@ describe('collectExtensionFiles', () => {
             'manifest.json',
             'popup.css',
             'popup.html',
+            'vendor/x/b.css',
+            'vendor/x/f.woff2',
         ]);
     });
 });
@@ -126,6 +128,7 @@ describe('validatePackage', () => {
         ['content.css', 'manifest.json'],
         ['popup.css', 'popup.html'],
         ['javascripts/popup.js', 'popup.html'],
+        ['vendor/x/f.woff2', 'popup.css'],
         ['javascripts/utils.js', 'javascripts/background.js'],
     ])('reports missing %s', (file, referrer) => {
         rmSync(join(root, file));

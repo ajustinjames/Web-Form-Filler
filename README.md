@@ -2,6 +2,8 @@
 
 A Chrome extension (Manifest V3) that saves the values in a web form and fills them in again later.
 
+![The popup filling in a customer form](store/1-fill-forms.png)
+
 ## Features
 
 - Save several named sets of form values per site
@@ -11,6 +13,7 @@ A Chrome extension (Manifest V3) that saves the values in a web form and fills t
 - Match sets by domain, path or full URL
 - Import and export sets as JSON
 - Works on `http`, `https` and local `file` pages
+- Light and dark mode
 
 Requires Chrome 102 or later.
 
@@ -92,6 +95,8 @@ npm run lint
 npm test              # unit tests (npm run test:watch to watch)
 npx playwright install chromium
 npm run test:e2e      # end-to-end tests in Chromium
+npm run screenshots   # Chrome Web Store pictures, written to store/
+npm run vendor        # copy updated styles and fonts from node_modules to vendor/
 npm run package       # dist/web-form-filler-<version>.zip
 ```
 
@@ -101,6 +106,8 @@ npm run package       # dist/web-form-filler-<version>.zip
 | `javascripts/content_script.js`, `javascripts/form_data.js` | Saving, filling and hotkeys on the page |
 | `javascripts/background.js` | Service worker |
 | `javascripts/utils.js` | URL matching |
+| `vendor/` | Hardline design tokens and fonts, copied by `scripts/vendor.js` |
+| `store/` | Generated Chrome Web Store pictures |
 | `scripts/release.js` | Versioning and packaging |
 | `tests/` | Unit and end-to-end tests |
 
@@ -117,6 +124,11 @@ Forked from [abzubarev/web-developer-form-filler-ext](https://github.com/abzubar
 ## License
 
 See [LICENSE.md](LICENSE.md) for details.
+
+## Design
+
+- Styles use the [Hardline](https://github.com/ajustinjames/ajj-design) design tokens (MIT)
+- Fonts: [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (SIL Open Font License 1.1)
 
 ## Font Awesome
 The "pen-to-square" icon is from Font Awesome Free 6.5.1 by @fontawesome

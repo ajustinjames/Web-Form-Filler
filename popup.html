@@ -3,7 +3,8 @@
 <head>
     <meta charset="utf-8">
     <title>Web Form Filler</title>
-    <link rel="stylesheet" href="bootstrap/css/bootstrap.min.css">
+    <link rel="stylesheet" href="vendor/hardline/tokens.css">
+    <link rel="stylesheet" href="vendor/hardline/tokens-dark.css">
     <link rel="stylesheet" href="popup.css">
     <script src="javascripts/utils.js"></script>
     <script src="javascripts/popup.js"></script>
@@ -12,7 +13,7 @@
     <p id="error" role="alert" hidden></p>
 
     <div class="btn-group">
-        <button type="button" id="store" class="btn"><i class="icon-arrow-down"></i> Save form</button>
+        <button type="button" id="store" class="btn btn-primary"><i class="icon-arrow-down"></i> Save form</button>
         <button type="button" id="import" class="btn" title="Import JSON of a saved form"><i class="icon-plus"></i> Import</button>
         <button type="button" id="clearall" class="btn" title="Clear all sets for current URL"><i class="icon-trash"></i> Clear</button>
         <button type="button" id="menuToggle" class="btn dropdown-toggle" title="Options" aria-label="Options" aria-expanded="false" aria-controls="menu">
@@ -52,7 +53,7 @@
         <p>Example: <code>ctrl+shift+f</code></p>
         <div class="input-append">
             <input type="text" class="span2" id="txtHotkey" aria-labelledby="hHotkey">
-            <button type="button" class="btn" id="btnHotkeySave">Save</button>
+            <button type="button" class="btn btn-primary" id="btnHotkeySave">Save</button>
             <button type="button" class="btn" id="btnHotkeyCancel">Cancel</button>
         </div>
         <details>

@@ -52,7 +52,7 @@ export function collectExtensionFiles(root) {
     const scripts = walk(root, 'javascripts')
         .filter((file) => posix.dirname(file) === 'javascripts' && file.endsWith('.js'));
 
-    return [...topLevel, ...scripts, ...walk(root, 'images'), ...walk(root, 'bootstrap')].sort();
+    return [...topLevel, ...scripts, ...walk(root, 'images'), ...walk(root, 'vendor')].sort();
 }
 
 function manifestReferences(manifest) {
@@ -86,6 +86,12 @@ function htmlReferences(html) {
         .filter((value) => value && !/^([a-z][a-z0-9+.-]*:|\/\/|#|\?)/i.test(value));
 }
 
+function cssReferences(css) {
+    return [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/url\(\s*["']?([^"')]+)/g)]
+        .map((match) => match[1])
+        .filter((value) => !/^([a-z][a-z0-9+.-]*:|\/\/|#)/i.test(value));
+}
+
 function importScriptsReferences(source) {
     const code = source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
 
@@ -109,6 +115,7 @@ export function validatePackage(dir) {
         }
     };
     addFrom('popup.html', htmlReferences);
+    addFrom('popup.css', cssReferences);
     addFrom(manifest.background?.service_worker, importScriptsReferences);
 
     const missing = references.filter(([, path]) =>

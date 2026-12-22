@@ -20,6 +20,8 @@ No build process: source files load directly as an unpacked Chrome extension. np
 npm run lint
 npm test            # Vitest; npm run test:watch to watch
 npm run test:e2e    # Playwright, needs: npx playwright install chromium
+npm run screenshots # Chrome Web Store pictures from the real popup, written to store/
+npm run vendor      # refresh vendor/ after updating the token or font packages
 npm run package     # dist/web-form-filler-<version>.zip
 ```
 
@@ -56,11 +58,17 @@ npm run package     # dist/web-form-filler-<version>.zip
 - **Chrome API mocking:** `tests/helpers/chrome-mock.js`; use `createChromeMock(storageData)` to pre-populate storage
 - **How exports work:** Source files append `if (typeof module !== 'undefined') module.exports = {...}`. This is inert in the browser but lets Vitest import functions via `createRequire`. `javascripts/package.json` declares `"type": "commonjs"` so Node treats those files as CJS; it is not shipped.
 
+## Design
+
+The popup uses native elements styled by `popup.css` on top of the Hardline design tokens (`@ajustinjames/hardline-tokens`). Tokens and fonts are copied to `vendor/` because there is no build step; `tests/vendor.test.js` fails when the copies are out of date.
+
+After changing the popup's look, run `npm run screenshots` and commit `store/`. `tests/store/store.spec.js` finds elements by id and button name, so keep those stable; `tests/store/frame.html` is the frame around the popup. The run also fails if the popup exceeds Chrome's 800x600 limit or a picture is cut off.
+
 ## Releases
 
 `.github/workflows/release.yml` runs when a PR merges into `master`. The version is the highest `vX.Y.Z` tag bumped by the PR's `major`/`minor`/`patch` label, and is written only into the packaged manifest. `manifest.json` in the repo is only for unpacked installs. The tag is created with the GitHub release, after packaging succeeds. Note changes in `CHANGELOG.md`.
 
-The zip contains `manifest.json`, `popup.html`, `popup.css`, `javascripts/*.js`, `images/` and `bootstrap/`. A new kind of extension file must be added to `collectExtensionFiles` in `scripts/release.js`.
+The zip contains `manifest.json`, `popup.html`, `popup.css`, `javascripts/*.js`, `images/` and `vendor/`. A new kind of extension file must be added to `collectExtensionFiles` in `scripts/release.js`.
 
 ## Permissions
 

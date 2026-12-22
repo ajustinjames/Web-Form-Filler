@@ -54,3 +54,12 @@ jobs:
 
       - name: End-to-end tests
         run: npm run test:e2e
+
+      # Fails if the popup no longer fits its maximum size or a picture is cut off
+      - name: Web store pictures
+        run: npm run screenshots
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: store-pictures
+          path: store/

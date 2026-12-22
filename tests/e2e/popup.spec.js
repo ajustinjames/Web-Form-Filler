@@ -80,7 +80,9 @@ test('view all saved sets toggles both ways', async ({ ext, server }) => {
     await toggle('View all saved sets');
     await expect(rows(popup)).toHaveCount(2);
     await expect(row(popup, 'elsewhere').getByRole('link')).toHaveText(`${server.localhost}/pair`);
-    await expect(row(popup, 'elsewhere').getByRole('button', { name: 'Restore' })).toBeDisabled();
+    // Sets of other pages must not be filled into this one
+    await expect(row(popup, 'elsewhere').locator('td.restore')).toBeHidden();
+    await expect(row(popup, 'elsewhere').locator('td.restore button')).toBeDisabled();
     await expect(popup.getByRole('button', { name: 'Clear' })).toBeDisabled();
 
     await toggle('View sets for this page');
