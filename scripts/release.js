@@ -76,12 +76,11 @@ function resolveReference(from, reference) {
 }
 
 function htmlReferences(html) {
-    const attributes = html
-        .replace(/<!--[\s\S]*?-->/g, '')
-        .matchAll(/\s(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi);
+    // Comments are matched first, so that attributes inside them are skipped
+    const matches = html.matchAll(/<!--[\s\S]*?-->|\s(?:src|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi);
 
     // Anything with a scheme (https:, data:, mailto:), "//host" or "#anchor" is not a packaged file
-    return [...attributes]
+    return [...matches]
         .map((match) => match[1] ?? match[2])
         .filter((value) => value && !/^([a-z][a-z0-9+.-]*:|\/\/|#|\?)/i.test(value));
 }
