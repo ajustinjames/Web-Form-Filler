@@ -26,10 +26,13 @@ test('a hotkey goes to the row being edited after cancelling another', async ({ 
     await popup.locator('#btnHotkeyCancel').click();
     await row(popup, 'b').getByRole('button', { name: /^Hotkey:/ }).click();
     await popup.locator('#txtHotkey').fill('ctrl+shift+u');
-    await popup.locator('#btnHotkeySave').click();
+    // A real Enter must save without also clicking the button that gets the focus
+    await popup.keyboard.press('Enter');
 
     await expect(row(popup, 'b').getByRole('button', { name: 'Hotkey: ctrl+shift+u' })).toBeVisible();
     await expect(row(popup, 'a').getByRole('button', { name: 'Hotkey: none' })).toBeVisible();
+    await expect(row(popup, 'b').getByRole('button', { name: /^Hotkey:/ })).toBeFocused();
+    await expect(popup.locator('#hotkeyBlock')).toBeHidden();
     const { set_1: a, set_2: b } = await ext.storage();
     expect([a.hotkey, b.hotkey]).toEqual(['', 'ctrl+shift+u']);
 });
@@ -43,7 +46,7 @@ test('clearing asks first and removes only the sets of this page', async ({ ext,
     });
     const popup = await ext.openPopup(await ext.openTarget(url));
     await expect(rows(popup)).toHaveCount(2);
-    const clear = popup.getByRole('button', { name: 'Clear Sets' });
+    const clear = popup.getByRole('button', { name: 'Clear' });
     const questions = [];
 
     popup.once('dialog', (dialog) => {
@@ -78,7 +81,7 @@ test('view all saved sets toggles both ways', async ({ ext, server }) => {
     await expect(rows(popup)).toHaveCount(2);
     await expect(row(popup, 'elsewhere').getByRole('link')).toHaveText(`${server.localhost}/pair`);
     await expect(row(popup, 'elsewhere').getByRole('button', { name: 'Restore' })).toBeDisabled();
-    await expect(popup.getByRole('button', { name: 'Clear Sets' })).toBeDisabled();
+    await expect(popup.getByRole('button', { name: 'Clear' })).toBeDisabled();
 
     await toggle('View sets for this page');
     await expect(rows(popup)).toHaveCount(1);
@@ -98,10 +101,11 @@ test('an exported set can be imported again unchanged', async ({ ext, server }) 
     await expect(popup.locator('#txtFormJson')).not.toHaveValue('');
     const exported = await popup.locator('#txtFormJson').inputValue();
     await popup.locator('#btnExportClose').click();
+    popup.once('dialog', (dialog) => dialog.accept());
     await row(popup, 'trip').getByRole('button', { name: 'Delete' }).click();
     await expect(rows(popup)).toHaveCount(0);
 
-    await popup.getByRole('button', { name: 'Import JSON of a saved form' }).click();
+    await popup.getByRole('button', { name: 'Import' }).click();
     await popup.locator('#txtImportFormJson').fill(exported);
     await popup.locator('#btnImportSave').click();
 
@@ -112,7 +116,7 @@ test('an exported set can be imported again unchanged', async ({ ext, server }) 
 test('a malformed import shows an error and stores nothing', async ({ ext, server }) => {
     const url = `${server.ip}/pair`;
     const popup = await ext.openPopup(await ext.openTarget(url));
-    await popup.getByRole('button', { name: 'Import JSON of a saved form' }).click();
+    await popup.getByRole('button', { name: 'Import' }).click();
 
     const bad = [
         '{"name": "x", ',
@@ -126,7 +130,7 @@ test('a malformed import shows an error and stores nothing', async ({ ext, serve
         await popup.locator('#btnImportSave').click();
         await expect(popup.getByRole('alert'), text).toContainText('Cannot import');
         // Reopening the block clears the error, so the next one is a new one
-        await popup.getByRole('button', { name: 'Import JSON of a saved form' }).click();
+        await popup.getByRole('button', { name: 'Import' }).click();
         await expect(popup.getByRole('alert')).toBeHidden();
     }
     expect(await ext.storage()).toEqual({});

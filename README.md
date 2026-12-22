@@ -31,17 +31,23 @@ Clone this repository, then follow steps 2 to 4 above, selecting the repository 
 
 To use the extension on local files, open its details on `chrome://extensions` and enable "Allow access to file URLs".
 
+### Upgrading
+
+Chrome identifies an unpacked extension by its folder, and saved sets belong to that identity. To keep your sets, **replace the files in the folder you loaded before** and click the reload icon on `chrome://extensions`, then reload open pages. Loading a different folder adds a second copy without your sets, and removing the old copy deletes them.
+
+Export important sets before you upgrade.
+
 ## Usage
 
-**Save.** Fill in a form, open the popup and click "Save form". Hidden fields, buttons and file inputs are not saved. Password fields are saved (see [Privacy](#privacy)).
+**Save.** Fill in a form, open the popup and click "Save form". The new set is named after the site and time. Hidden fields, buttons and file inputs are not saved. Password fields are saved (see [Privacy](#privacy)).
 
 **Restore.** Click the restore icon next to a set. Disabled and readonly fields are left as they are.
 
 **Rename.** Click the set's name, type the new one and press Enter.
 
-**Hotkeys.** Click the set's hotkey cell and enter a combination such as `ctrl+shift+f`. Hotkeys that use Ctrl, Alt/Option or Meta/Command also work while the cursor is in a form field. Plain and Shift-only hotkeys do not, so that typing works. Chrome or the operating system may claim some combinations first.
+**Hotkeys.** Click the set's hotkey cell and enter a combination such as `ctrl+shift+f`. Hotkeys that use Ctrl, Alt/Option or Meta/Command also work while the cursor is in a form field. Plain and Shift-only hotkeys do not, so that typing works. On a Mac, Option combinations that type a character, such as `option+l`, work only outside fields; use Ctrl or Command instead. Chrome or the operating system may claim some combinations first.
 
-**Auto-submit.** Turn on the set's submit option and enter a CSS selector for the button to click after filling, for example `input[type=submit]` or `#login-button`. The first match is clicked.
+**Auto-submit.** Turn on the set's "Auto-submit" option and enter a CSS selector for the button to click after filling, for example `input[type=submit]` or `#login-button`. The first match is clicked.
 
 **Filters.** The gear menu controls which sets are offered on a page:
 
@@ -53,7 +59,7 @@ To use the extension on local files, open its details on `chrome://extensions` a
 
 Matching ignores letter case. "View all saved sets" in the same menu shows every set; choose it again to go back.
 
-**Import and export.** Export shows a set as JSON that you can copy or keep. To import, click the "+" button, paste the JSON and save. Exported JSON contains the saved values in plain text.
+**Import and export.** Export shows a set as JSON that you can copy or keep. To import, click "Import", paste the JSON and save. Exported JSON contains the saved values in plain text.
 
 **Random values.** A saved value may contain these parameters, which are expanded each time the set is restored. `min` and `max` are lengths in characters. `max` is optional; without it the length is `min`.
 

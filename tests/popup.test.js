@@ -219,8 +219,30 @@ describe('clearing and removing', () => {
     it('removes a single set', async () => {
         await openPopup(twoSets());
         await clickCell('set_a', 'remove');
+        expect(confirm).toHaveBeenCalledWith('Delete "A"?');
         expect(Object.keys(stored())).toEqual(['set_b']);
         expect(names()).toEqual(['B']);
+    });
+
+    it('keeps a single set when not confirmed', async () => {
+        await openPopup(twoSets());
+        confirm.mockReturnValue(false);
+        await clickCell('set_a', 'remove');
+        expect(Object.keys(stored())).toEqual(['set_a', 'set_b']);
+    });
+
+    it('moves the focus to the next set, then the previous one, then the toolbar', async () => {
+        await openPopup({ ...twoSets(), set_c: createSet({ name: 'C' }) });
+        const remove = async (key) => {
+            cell(key, 'remove').querySelector('button').focus();
+            await clickCell(key, 'remove');
+        };
+        await remove('set_b');
+        expect(document.activeElement).toBe(cell('set_c', 'remove').querySelector('button'));
+        await remove('set_c');
+        expect(document.activeElement).toBe(cell('set_a', 'remove').querySelector('button'));
+        await remove('set_a');
+        expect(document.activeElement).toBe($('#store'));
     });
 
     it('reports a failed removal and keeps the row', async () => {
@@ -234,14 +256,15 @@ describe('clearing and removing', () => {
 
 describe('saving the form', () => {
     it('stores the form of the page as a new set', async () => {
+        vi.setSystemTime(new Date(2026, 0, 5, 9, 7));
         await openPopup({});
         respondWith({ content: '{"user":"bob"}' });
         await click('#store');
 
         const [key] = Object.keys(stored());
         expect(chrome.tabs.sendMessage).toHaveBeenCalledWith(7, { action: 'store' }, expect.any(Function));
-        expect(stored()).toEqual({ [key]: createSet({ name: key }) });
-        expect(names()).toEqual([key]);
+        expect(stored()).toEqual({ [key]: createSet({ name: 'example.com 2026-01-05 09:07' }) });
+        expect(names()).toEqual(['example.com 2026-01-05 09:07']);
     });
 
     it.each([
@@ -319,6 +342,7 @@ describe('hotkey editor', () => {
         press($('#txtHotkey'), 'Enter');
         await settle();
         expect(cell('set_a', 'hotkey').textContent).toBe('alt+x');
+        expect(document.activeElement).toBe(cell('set_a', 'hotkey').querySelector('button'));
     });
 });
 

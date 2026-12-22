@@ -5,16 +5,16 @@ on:
     branches: [master]
     types: [closed]
 
-concurrency:
-  group: release
-  cancel-in-progress: false
-
 permissions:
   contents: write
 
 jobs:
   release:
     if: github.event.pull_request.merged == true
+    # On the job, not the workflow: a PR closed without merging must not replace a waiting release
+    concurrency:
+      group: release
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - name: Determine version bump
@@ -59,9 +59,10 @@ jobs:
         env:
           BUMP: ${{ steps.bump-type.outputs.result }}
         run: |
-          # Re-running a finished release must not publish the same commit again
-          if git tag --points-at HEAD | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            echo "::error::This commit already has a release tag"
+          # A re-run must not publish a commit that is already part of a release:
+          # it would become the latest version without the changes released since
+          if git tag --contains HEAD | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::This commit is already part of a release"
             exit 1
           fi
           VERSION=$(node scripts/release.js next-version "$BUMP")
@@ -82,6 +83,8 @@ jobs:
           body: |
             **Version bump:** `${{ steps.bump-type.outputs.result }}`
             **PR:** #${{ github.event.pull_request.number }} — ${{ github.event.pull_request.title }}
+
+            **Upgrading an unpacked install:** replace the files in the folder you loaded before and click reload on `chrome://extensions`. Loading a different folder starts with no saved sets.
 
             See [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/v${{ steps.version.outputs.version }}/CHANGELOG.md).
           files: dist/web-form-filler-${{ steps.version.outputs.version }}.zip

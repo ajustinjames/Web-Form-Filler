@@ -8,12 +8,12 @@ var FILTER_KEY = 'filter';
 
 // Uses the browser's own URL parser: matching decides which pages may receive
 // saved data, so it must never disagree with the browser about a page's host.
-function parseUrl(value) {
-    // Hand-written sets may omit the scheme ("example.com/login", "localhost:3000")
+function parseUrl(value, defaultProtocol) {
+    // Hand-written sets may omit the scheme ("example.com/login", "localhost:3000"): any will do
     var hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(value);
 
     try {
-        return new URL(hasScheme ? value : 'https://' + value);
+        return new URL(hasScheme ? value : defaultProtocol + '//' + value);
     } catch (_e) {
         return null;
     }
@@ -29,10 +29,10 @@ function fits(current, storage, filterValue) {
         return true;
     }
 
-    var currentUrl = parseUrl(current.toLowerCase());
-    var storedUrl = parseUrl(storage.toLowerCase());
+    var currentUrl = parseUrl(current.toLowerCase(), 'https:');
+    var storedUrl = currentUrl && parseUrl(storage.toLowerCase(), currentUrl.protocol);
 
-    if (!currentUrl || !storedUrl) {
+    if (!storedUrl) {
         return false;
     }
 

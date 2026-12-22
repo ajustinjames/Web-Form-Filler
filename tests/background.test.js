@@ -69,6 +69,13 @@ describe('handleMessage()', () => {
         expect(sendResponse).toHaveBeenCalledWith(expect.objectContaining({ name: 'Bank', key: 'set_1' }));
     });
 
+    it('replies with the hotkeys of the page and keeps the channel open for it', () => {
+        const sendResponse = vi.fn();
+        // Chrome drops an asynchronous reply unless the listener returned true
+        expect(handleMessage({ action: 'gethotkeys', url: 'https://bank.com/' }, {}, sendResponse)).toBe(true);
+        expect(sendResponse).toHaveBeenCalledWith(['ctrl+1']);
+    });
+
     it('replies with null for an unknown hotkey', () => {
         const sendResponse = vi.fn();
         handleMessage({ action: 'hotkey', code: 'ctrl+9', url: 'https://bank.com/' }, {}, sendResponse);

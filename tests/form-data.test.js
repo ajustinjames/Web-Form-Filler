@@ -157,10 +157,20 @@ describe('serializeForm()', () => {
         expect(save()).toEqual({ 'the-id': '1' });
     });
 
-    it('saves the first checked radio when separate forms reuse a name', () => {
-        render(`<form><input type="radio" name="r" value="a" checked></form>
-            <form><input type="radio" name="r" value="b" checked></form>`);
-        expect(save()).toEqual({ r: 'a' });
+    it('keeps the choice of each form when separate forms reuse a radio name', () => {
+        const form = '<form><input type="radio" name="r" value="a"><input type="radio" name="r" value="b"></form>';
+        render(form + form);
+        const radios = [...document.querySelectorAll('input')];
+        radios[0].checked = radios[3].checked = true;
+        const saved = save();
+        radios[1].checked = radios[2].checked = true;
+        fill(saved);
+        expect(radios.map((radio) => radio.checked)).toEqual([true, false, false, true]);
+    });
+
+    it('saves checkboxes and radios with generated keys such as __BVID__12', () => {
+        render('<input type="checkbox" id="__BVID__12" checked><input type="radio" name="__r" value="x" checked>');
+        expect(save()).toEqual({ __BVID__12: 'true', __r: 'x' });
     });
 });
 

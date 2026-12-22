@@ -107,8 +107,8 @@ test('auto-submit clicks the button matching the selector entered in the popup',
     const popup = await ext.openPopup(target);
 
     popup.once('dialog', (dialog) => dialog.accept('#go'));
-    await row(popup, 'set').getByRole('button', { name: /^Submit form after restoring/ }).click();
-    await expect(row(popup, 'set').getByRole('button', { name: 'Submit form after restoring: Yes' })).toBeVisible();
+    await row(popup, 'set').getByRole('button', { name: /^Auto-submit:/ }).click();
+    await expect(row(popup, 'set').getByRole('button', { name: 'Auto-submit: Yes' })).toBeVisible();
     expect(await ext.sets()).toMatchObject([{ autoSubmit: true, submitQuery: '#go' }]);
 
     await ext.restore(popup, 'set');

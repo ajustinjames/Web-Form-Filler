@@ -4,6 +4,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [3.1.0] - 2026-12-22
 
+**Upgrading:** replace the files in the folder you loaded before and click reload on `chrome://extensions`. Loading a different folder starts with no saved sets, and removing the old copy deletes them. Export important sets first.
+
 ### Security
 
 - Page URLs containing `@otherhost` in the path, query or fragment were matched as `otherhost`, so sets saved for another site could be offered on, or filled into, a malicious page. Matching now uses the browser's URL parser.
@@ -15,8 +17,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Fixed
 
 - Multi-selects were not restored correctly.
-- Fields sharing a name were not restored correctly.
-- Fields with `__` in the name were dropped.
+- Fields sharing a name were not restored correctly. Sets saved by earlier versions hold the values of such fields joined together (`a,b`), so save those sets again.
+- Radio buttons with the same name in separate forms are restored per form.
+- Fields with `__` inside the name, such as `user__email`, were dropped. Only names starting with `__` are skipped now.
 - `time`, `datetime`, `month`, `week`, `color` and `range` inputs were not restored.
 - Filling a textarea did not notify React or Vue.
 - Fields that were not being filled still received events.
@@ -26,13 +29,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A rename could be lost if the popup was closed.
 - Hotkey changes did not reach other open tabs.
 - Errors while restoring were hidden.
-- Hotkeys using Ctrl, Alt/Option or Meta/Command now work while the cursor is in a form field. Plain and Shift-only hotkeys still do not, so typing is unaffected. [1]
+- Hotkeys using Ctrl, Alt/Option or Meta/Command now work while the cursor is in a form field. Plain and Shift-only hotkeys still do not, nor do Option combinations that type a character on a Mac. [1]
 - Release zips could not be installed.
 
 ### Changed
 
 - "View all saved sets" is now a toggle.
-- Clearing sets asks for confirmation.
+- Deleting a set and clearing sets ask for confirmation.
+- New sets are named after the site and time.
+- Clearer labels, visible hints for what can be edited, and better keyboard and screen reader support in the popup.
 - File inputs are not saved.
 - Readonly fields are no longer overwritten when restoring (disabled fields were already skipped). [1]
 - An unknown filter value falls back to domain matching instead of matching everything.

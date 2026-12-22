@@ -17,18 +17,23 @@ body { min-width: 460px; margin: 0; padding: 10px; box-sizing: border-box; color
 #sets td button { width: 100%; height: 36px; padding: 0 8px; border: 0; background: none; color: inherit; font: inherit; }
 #sets td button:hover { background-color: #d5ebff; }
 #sets td button:active { background-color: #9bcfff; }
-#sets td button:focus-visible { outline: 2px solid #0088cc; outline-offset: -2px; }
+#sets td button:focus-visible { outline: 2px solid #005580; outline-offset: -2px; }
 #sets td button:disabled { background: none; color: #767676; cursor: default; }
 #sets td.remove button:hover { background-color: #ffb0b0; }
 
 #sets td.setName { width: 170px; min-width: 170px; max-width: 170px; }
-#sets td.setName button { overflow: hidden; text-overflow: ellipsis; }
+#sets th.setName { padding-left: 8px; text-align: left; }
+#sets td.setName button { text-align: left; overflow: hidden; text-overflow: ellipsis; }
 #sets td.setName input { width: 160px; height: 26px; margin: 0; box-sizing: border-box; }
 #sets td.hotkey button { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+/* Marks what can be edited in place */
+#sets td.setName span, #sets td.hotkey span { text-decoration: underline dotted #767676; text-underline-offset: 3px; }
 #sets th.url, #sets td.url { text-align: left; }
 #sets td.url { max-width: 240px; padding: 0 8px; overflow: hidden; text-overflow: ellipsis; }
+#sets td.url a { color: #005580; }
 
 /* Takes the width of the rest of the popup instead of stretching it */
 .block { width: 0; min-width: 100%; margin-top: 10px; text-align: left; }
 .block h4 { text-align: center; overflow-wrap: anywhere; }
 .block textarea { width: 100%; box-sizing: border-box; font-family: Menlo, Consolas, monospace; font-size: 11px; }
+.block summary { margin-top: 8px; cursor: pointer; }

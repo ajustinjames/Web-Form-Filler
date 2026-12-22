@@ -172,9 +172,24 @@ function refreshSetsList() {
     });
 }
 
+function getRows() {
+    return Array.from(document.querySelectorAll('#sets tbody tr'));
+}
+
+function focusCell(row, className) {
+    var button = row && row.querySelector('td.' + className + ' button:not(:disabled)');
+    (button || byId('store')).focus();
+}
+
+function findRow(key) {
+    return getRows().find(function (row) { return row.dataset.key === key; });
+}
+
 function renderSets(sets) {
     var showAll = isShowingAll();
     var table = byId('sets');
+    var focusedCell = document.activeElement.closest('#sets td');
+    var focusedIndex = focusedCell ? getRows().indexOf(focusedCell.parentElement) : -1;
 
     sets.sort(sortBy(showAll ? 'url' : 'name'));
     table.querySelector('tbody').replaceChildren(...sets.map(function (set) {
@@ -187,6 +202,15 @@ function renderSets(sets) {
     byId('nosets').hidden = sets.length > 0;
     byId('clearall').disabled = showAll || !sets.length;
     byId('viewSets').textContent = showAll ? 'View sets for this page' : 'View all saved sets';
+
+    // The focused button was replaced. Stay on it, or on the next row if its set was deleted.
+    if (focusedCell) {
+        var rows = getRows();
+        focusCell(
+            findRow(focusedCell.parentElement.dataset.key) || rows[Math.min(focusedIndex, rows.length - 1)],
+            focusedCell.classList[0]
+        );
+    }
 }
 
 function createButton(label, icon, text) {
@@ -223,14 +247,15 @@ function createRow(set, showAll) {
     var row = document.createElement('tr');
     var submit = set.autoSubmit ? 'Yes' : 'No';
     var hotkey = set.hotkey || 'none';
+    var name = set.name || '(no name)';
 
     row.dataset.key = set.key;
     row.append(
-        createCell('restore', createButton('Restore', showAll ? null : 'icon-arrow-up', 'Restore')),
+        createCell('restore', createButton('Restore ' + name, showAll ? null : 'icon-arrow-up', 'Restore')),
         createCell('setName', createNameButton(set.name || '')),
-        createCell('submit', createButton('Submit form after restoring: ' + submit, set.autoSubmit ? 'icon-ok' : 'icon-remove', submit)),
-        createCell('remove', createButton('Delete', 'icon-trash')),
-        createCell('export', createButton('Export', 'icon-share-alt')),
+        createCell('submit', createButton('Auto-submit: ' + submit, set.autoSubmit ? 'icon-ok' : 'icon-remove', submit)),
+        createCell('remove', createButton('Delete ' + name, 'icon-trash')),
+        createCell('export', createButton('Export ' + name, 'icon-share-alt')),
         createCell('hotkey', createButton('Hotkey: ' + hotkey, null, hotkey))
     );
     row.querySelector('.submit').classList.toggle('active', Boolean(set.autoSubmit));
@@ -349,17 +374,26 @@ function isValidSelector(selector) {
 
 /* Actions */
 
+// For example "example.com 2026-12-22 09:05"
+function getDefaultName(url) {
+    var now = new Date();
+    var parts = [now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes()].map(function (part) {
+        return String(part).padStart(2, '0');
+    });
+    var host = (parseUrlOrNull(url) || {}).host || 'Local file';
+
+    return host + ' ' + now.getFullYear() + '-' + parts[0] + '-' + parts[1] + ' ' + parts[2] + ':' + parts[3];
+}
+
 function storeForm() {
     hideBlocks();
     sendToPage({ action: 'store' }, function (response, tab) {
-        var key = getRandomStorageId();
-
-        addSet(key, {
+        addSet(getRandomStorageId(), {
             url: tab.url,
             autoSubmit: false,
             submitQuery: '',
             content: response.content,
-            name: key,
+            name: getDefaultName(tab.url),
             hotkey: ''
         }, refreshSetsList);
     });
@@ -388,7 +422,7 @@ function importSet() {
 }
 
 function clearShownSets() {
-    var keys = Array.from(document.querySelectorAll('#sets tbody tr'), function (row) { return row.dataset.key; });
+    var keys = getRows().map(function (row) { return row.dataset.key; });
 
     if (isShowingAll() || !keys.length) {
         return;
@@ -397,6 +431,12 @@ function clearShownSets() {
     hideBlocks();
     if (confirm('Delete all sets shown for this page (' + keys.length + ')?')) {
         removeSets(keys, refreshSetsList);
+    }
+}
+
+function removeSet(key, name) {
+    if (confirm('Delete "' + name + '"?')) {
+        removeSets([key], refreshSetsList);
     }
 }
 
@@ -468,8 +508,13 @@ function editHotkey(key) {
     });
 }
 
-function saveHotkey() {
+function closeHotkeyEditor() {
     hideBlocks();
+    focusCell(findRow(editedKey), 'hotkey');
+}
+
+function saveHotkey() {
+    closeHotkeyEditor();
     updateSet(editedKey, { hotkey: byId('txtHotkey').value.trim() }, refreshSetsList);
 }
 
@@ -542,7 +587,7 @@ function handleRowClick(event) {
     if (cell.matches('.restore:not(.disabled)')) restoreSet(key);
     else if (cell.matches('.setName')) editName(key, cell);
     else if (cell.matches('.submit')) toggleAutoSubmit(key);
-    else if (cell.matches('.remove')) removeSets([key], refreshSetsList);
+    else if (cell.matches('.remove')) removeSet(key, cell.parentElement.querySelector('.setName').textContent);
     else if (cell.matches('.export')) exportSet(key);
     else if (cell.matches('.hotkey')) editHotkey(key);
 }
@@ -561,7 +606,7 @@ function init() {
     onClick('btnImportClose', hideBlocks);
     onClick('btnExportClose', hideBlocks);
     onClick('btnHotkeySave', saveHotkey);
-    onClick('btnHotkeyCancel', hideBlocks);
+    onClick('btnHotkeyCancel', closeHotkeyEditor);
     onClick('clearall', clearShownSets);
     onClick('viewSets', toggleView);
     [FILTER_BY_DOMAIN, FILTER_BY_PATH, FILTER_BY_FULL].forEach(function (filter) {
@@ -582,7 +627,11 @@ function init() {
     });
 
     byId('txtHotkey').addEventListener('keydown', function (event) {
-        if (event.key === 'Enter') saveHotkey();
+        if (event.key === 'Enter') {
+            // Saving moves the focus to a button, which this key press must not click
+            event.preventDefault();
+            saveHotkey();
+        }
     });
     byId('sets').querySelector('tbody').addEventListener('click', handleRowClick);
 

@@ -78,6 +78,10 @@ describe('fits()', () => {
     it('accepts stored URLs without a scheme', () => {
         expect(fits('https://example.com/a', 'example.com', FILTER_BY_DOMAIN)).toBe(true);
         expect(fits('http://localhost:3000/a', 'localhost:3000', FILTER_BY_DOMAIN)).toBe(true);
+        for (const filter of [FILTER_BY_PATH, FILTER_BY_FULL]) {
+            expect(fits('http://localhost:3000/a', 'localhost:3000/a', filter)).toBe(true);
+            expect(fits('https://example.com/a', 'example.com/b', filter)).toBe(false);
+        }
     });
 
     it('matches file URLs only against other file URLs', () => {

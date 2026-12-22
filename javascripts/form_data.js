@@ -41,8 +41,15 @@ function groupByKey(fields) {
     return groups;
 }
 
-function isRadio(field) {
-    return field.type === 'radio';
+function isCheckable(field) {
+    return field.type === 'radio' || field.type === 'checkbox';
+}
+
+// Radios with the same name in different forms are separate groups with a choice each
+function isOneRadioGroup(fields) {
+    return fields.every(function (field) {
+        return field.type === 'radio' && field.form === fields[0].form;
+    });
 }
 
 // Returns null when there is nothing worth saving
@@ -68,7 +75,7 @@ function serializeForm(root) {
 
     groupByKey(getFields(root)).forEach(function (fields, key) {
         // ASP.NET bookkeeping such as __VIEWSTATE
-        if (key.startsWith('__')) {
+        if (key.startsWith('__') && !fields.every(isCheckable)) {
             return;
         }
 
@@ -76,7 +83,7 @@ function serializeForm(root) {
         var saved = values.filter(function (value) { return value !== null; });
 
         if (saved.length) {
-            data[key] = fields.length === 1 || fields.every(isRadio) ? saved[0] : values;
+            data[key] = fields.length === 1 || isOneRadioGroup(fields) ? saved[0] : values;
         }
     });
 

@@ -172,6 +172,23 @@ describe('hotkeys', () => {
         expect(field().value).toBe('ann');
     });
 
+    it.each([['@', 'ctrl+1'], ['@', 'alt+1'], ['Dead', 'alt+1']])('types "%s" made with Option in a field despite %s', (typed, combo) => {
+        hotkeys = [combo];
+        bindHotkeys();
+        const pressOption = (target) => {
+            const event = new KeyboardEvent('keydown', { key: typed, altKey: true, bubbles: true, cancelable: true });
+            Object.defineProperty(event, 'which', { value: KEY_CODES['1'] });
+            Object.defineProperty(event, 'isTrusted', { value: true });
+            event.getModifierState = () => false;
+            target.dispatchEvent(event);
+            return event;
+        };
+        expect(pressOption(field()).defaultPrevented).toBe(false);
+        expect(requestedHotkeys()).toEqual([]);
+        // Outside a field nothing is typed, so there it is a hotkey
+        expect(pressOption(document.body).defaultPrevented).toBe(combo === 'alt+1');
+    });
+
     it.each(['ctrl+1', 'alt+1', 'option+1', 'meta+1', 'command+1', 'ctrl+shift+1', 'mod+1'])('fires %s inside a field', (combo) => {
         hotkeys = [combo];
         bindHotkeys();

@@ -42,14 +42,21 @@ function handleHotkey(event, hotkey) {
     return false;
 }
 
+// Option on a Mac types characters (option+l is "@" on a German keyboard), and so do dead keys.
+// Such a key press reports the character instead of the key named in the hotkey.
+function isTypingWithAlt(event, combo) {
+    return event.altKey && !event.ctrlKey && !event.metaKey &&
+        (event.key === 'Dead' || (event.key.length === 1 && event.key.toLowerCase() !== combo.slice(-1)));
+}
+
 // Mousetrap ignores hotkeys while a form field has focus, which is where focus usually is.
-// Combos with a modifier other than shift type nothing, so let those through.
+// Let combos with a modifier other than shift through, unless they type something.
 function allowModifierHotkeysInFields() {
     // Only the prototype works: Mousetrap.stopCallback is a wrapper that key handling never uses
     var defaultStopCallback = Mousetrap.prototype.stopCallback;
 
     Mousetrap.prototype.stopCallback = function (event, element, combo) {
-        if (/\b(ctrl|alt|option|meta|command|mod)\+/.test(combo)) {
+        if (/\b(ctrl|alt|option|meta|command|mod)\+/.test(combo) && !isTypingWithAlt(event, combo)) {
             // AltGr looks like ctrl+alt on Windows but types characters such as @
             return event.getModifierState('AltGraph');
         }
