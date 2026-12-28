@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>New customer</title>
+<style>
+    @font-face { font-family: "Inter"; font-weight: 100 900; src: url("/inter.woff2") format("woff2"); }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 28px 32px; background: #fff; color: #222; font: 14px/1.4 Inter, system-ui, sans-serif; }
+    h1 { margin: 0 0 18px; font-size: 22px; }
+    form { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
+    label { display: grid; gap: 5px; color: #555; font-size: 12px; font-weight: 600; }
+    input, select, textarea { width: 100%; padding: 9px 10px; border: 1px solid #bbb; border-radius: 4px; background: #fff; color: #111; font: 14px/18px Inter, system-ui, sans-serif; }
+    select { height: 38px; }
+    textarea { height: 62px; resize: none; }
+    .wide { grid-column: 1 / -1; }
+    .check { display: flex; align-items: center; gap: 8px; }
+    .check input { width: 16px; height: 16px; accent-color: #2457a6; }
+</style>
+</head>
+<body>
+    <h1>New customer</h1>
+    <form onsubmit="return false">
+        <label>First name <input id="first"></label>
+        <label>Last name <input id="last"></label>
+        <label>Email <input id="email" type="email"></label>
+        <label>Phone <input id="phone" type="tel"></label>
+        <label class="wide">Address <input id="address"></label>
+        <label>Country <select id="country"><option value="">Choose…</option><option value="us">United States</option><option value="uk">United Kingdom</option></select></label>
+        <label>Start date <input id="start" type="date"></label>
+        <label class="wide">Notes <textarea id="notes"></textarea></label>
+        <label class="wide check"><input id="news" type="checkbox"> Send product updates</label>
+    </form>
+</body>
+</html>

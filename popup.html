@@ -1,113 +1,91 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title></title>
-    <link href="bootstrap/css/bootstrap.min.css" type="text/css" rel="stylesheet" />
-    <script type="text/javascript" src="javascripts/jquery-1.9.1.min.js"></script>
-    <script type="text/javascript" src="javascripts/parseuri.js"></script>
-    <script type="text/javascript" src="javascripts/utils.js"></script>
-    <script type="text/javascript" src="javascripts/popup.js"></script>
-    <script type="text/javascript" src="bootstrap/js/bootstrap.min.js"></script>
-
-    <style type="text/css">
-        body { color: #000; font: 12px/20px Helvetica,arial,sans-serif; padding: 10px; margin: 0; text-align: center; }
-        .clicked { background-color: #9BCFFF!important; }
-
-        table#sets { margin-bottom: 0;margin-top: 10px;margin-right: 60px;min-width: 300px; }
-        table#sets tbody tr { cursor: pointer; }
-        table#sets thead tr { cursor: default; }
-        table#sets td, table#sets th { text-align: center;vertical-align: middle; -webkit-user-select: none; }
-        table#sets td.setName { min-width: 100px; }
-        table#sets td.remove { width: 45px; }
-        table#sets td.restore.disabled { color: #c3c3c3; }
-        table#sets td.url { text-align:left; }
-        table#sets tbody td:hover {background-color: #D5EBFF;}
-        table#sets tbody td.remove:hover {background-color: #FFB0B0;}
-        table#sets button { margin-top: -3px; }
-        table#sets input.txtSetName { margin-top: 0;margin-bottom: 0;height: 15px;width: 90px; }
-        table#sets input[type=checkbox] { margin-top: -3px; }
-        .dropdown-menu { left: 38%; text-align: left }
-        #txtFormJson { height: 90px; width: 500px; }
-    </style>
-
+    <meta charset="utf-8">
+    <title>Web Form Filler</title>
+    <link rel="stylesheet" href="vendor/hardline/tokens.css">
+    <link rel="stylesheet" href="vendor/hardline/tokens-dark.css">
+    <link rel="stylesheet" href="popup.css">
+    <script src="javascripts/utils.js"></script>
+    <script src="javascripts/encryption.js"></script>
+    <script src="javascripts/popup.js"></script>
 </head>
-    <body>
+<body>
+    <p id="error" role="alert" hidden></p>
 
-        <div class="text-center" id="error" style="display: none;color:#c91d1d;">
-            <h6></h6>
-        </div>
+    <div class="btn-group">
+        <button type="button" id="store" class="btn btn-primary"><i class="icon-arrow-down"></i> Save form</button>
+        <button type="button" id="import" class="btn" title="Import JSON of a saved form"><i class="icon-plus"></i> Import</button>
+        <button type="button" id="clearall" class="btn" title="Clear all sets for current URL"><i class="icon-trash"></i> Clear</button>
+        <button type="button" id="menuToggle" class="btn dropdown-toggle" title="Options" aria-label="Options" aria-expanded="false" aria-controls="menu">
+            <i class="icon-cog"></i> <span class="caret"></span>
+        </button>
+        <ul id="menu" class="dropdown-menu" hidden>
+            <li><a href="#" id="viewSets">View all saved sets</a></li>
+            <li class="divider"></li>
+            <li><a href="#" class="filter" id="domain"><i></i> Filter by domain</a></li>
+            <li><a href="#" class="filter" id="path"><i></i> Filter by path</a></li>
+            <li><a href="#" class="filter" id="full"><i></i> Filter by full URL</a></li>
+            <li class="divider"></li>
+            <li><a href="https://github.com/ajustinjames/Web-Form-Filler/blob/master/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy</a></li>
+            <li><a href="https://github.com/ajustinjames/Web-Form-Filler/issues/" target="_blank" rel="noopener noreferrer">Report a problem</a></li>
+            <li><a href="https://github.com/ajustinjames/Web-Form-Filler" target="_blank" rel="noopener noreferrer">Sources on GitHub</a></li>
+        </ul>
+    </div>
 
-        <div class="btn-group">
-            <!--<button type="button" id="check" class="btn"><i class="icon-eye-open"></i></button>-->
-            <button type="button" id="store" class="btn"><i class="icon-arrow-down"></i> Save form</button>
-            <button type="button" id="import" title="Import JSON of a saved form" class="btn"><i class="icon-plus"></i></button>
-            <button type="button" title="Clear all sets for current URL" id="clearall" class="btn"><i class="icon-trash"></i> Clear Sets</button>
-            <button class="btn dropdown-toggle" data-toggle="dropdown" tabindex="-1">
-                <i class="icon-cog"></i> <span class="caret"></span>
-            </button>
-            <ul class="dropdown-menu">
-                <li><a href="#" id="viewSets">View all saved sets</a></li>
-                <li class="divider"></li>
-                <li><a href="#" class="filter" id="domain">Filter by domain</a></li>
-                <li><a href="#" class="filter" id="path">Filter by path</a></li>
-                <li><a href="#" class="filter" id="full">Filter by full URL</a></li>
-                <li class="divider"></li>
-                <li><a href="https://github.com/ajustinjames/Web-Form-Filler/issues/" target="_blank">Report a problem</a></li>
-                <li><a href="https://github.com/ajustinjames/Web-Form-Filler" target="_blank">Sources on GitHub</a></li>
-			</ul>
-        </div>
+    <div id="consentBlock" class="block" hidden>
+        <h4>Before you save your first form</h4>
+        <p>Web Form Filler saves the page address and the values in the form. That can include <strong>passwords, personal data and payment details</strong>.</p>
+        <p>They are used only to fill forms when you ask, stay in this browser, and are not sent to the developer or anyone else.</p>
+        <p>Values are encrypted, but the key is stored in the same browser profile. <strong>Anyone who can open your profile can still read them</strong>, so do not save secrets you cannot afford to expose.</p>
+        <button type="button" class="btn btn-primary" id="btnConsent">Agree and continue</button>
+        <button type="button" class="btn" id="btnConsentCancel">Cancel</button>
+    </div>
 
-        <div class="text-center" id="nosets" style="display: none;">
-            <h6>No saved sets for this URL (check filter)</h6><h6 id="nosets_url"></h6>
-        </div>
+    <p id="nosets" hidden></p>
 
-        <table id="sets" class="table">
-            <thead>
-                <tr>
-                    <th></th>
-                    <th>Set Name</th>
-                    <th>SubmitForm</th>
-                    <th></th>
-                    <th>Export</th>
-                    <th>Hotkey</th>
-                </tr>
-            </thead>
-            <tbody>
-            </tbody>
-        </table>
+    <table id="sets" class="table" hidden>
+        <thead>
+            <tr>
+                <th aria-label="Restore"></th>
+                <th class="setName">Name</th>
+                <th title="Submit the form after restoring">Auto-submit</th>
+                <th>Delete</th>
+                <th>Export</th>
+                <th>Hotkey</th>
+                <th class="url" hidden>URL</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
 
-        <div id="hotkeyBlock" class="block" style="display: none">
-            <h4 id="hHotkey">Type your hotkey</h4>
-            <div class="form-inline text-left ">
-                <p>For modifier keys you can use <code>shift</code>, <code>ctrl</code>, <code>alt</code>, <code>option</code>, <code>meta</code>, and <code>command</code>.</p>
-                <p>Other special keys are <code>backspace</code>, <code>tab</code>, <code>enter</code>, <code>return</code>, <code>capslock</code>, <code>esc</code>, <code>escape</code>, <code>space</code>, <code>pageup</code>, <code>pagedown</code>, <code>end</code>, <code>home</code>, <code>left</code>, <code>up</code>, <code>right</code>, <code>down</code>, <code>ins</code>, and <code>del</code>.</p>
-                <p>Any other key you should be able to reference by name like <code>a</code>, <code>/</code>, <code>$</code>, <code>*</code>, or <code>=</code>.</p>
-		<p>Example: <code>ctrl+shift+f</code></p>
-                <div class="input-append">
-                    <input type="text" class="span2" id="txtHotkey" value="shift+k"/>
-                    <button class="btn" id="btnHotkeySave">Save</button>
-                    <button class="btn" id="btnHotkeyCancel">Cancel</button>
-                </div>
-            </div>
+    <div id="hotkeyBlock" class="block" hidden>
+        <h4 id="hHotkey">Type your hotkey</h4>
+        <p>Example: <code>ctrl+shift+f</code></p>
+        <div class="input-append">
+            <input type="text" class="span2" id="txtHotkey" aria-labelledby="hHotkey">
+            <button type="button" class="btn btn-primary" id="btnHotkeySave">Save</button>
+            <button type="button" class="btn" id="btnHotkeyCancel">Cancel</button>
         </div>
-        
+        <details>
+            <summary>Key names</summary>
+            <p>For modifier keys you can use <code>shift</code>, <code>ctrl</code>, <code>alt</code>, <code>option</code>, <code>meta</code>, and <code>command</code>.</p>
+            <p>Other special keys are <code>backspace</code>, <code>tab</code>, <code>enter</code>, <code>return</code>, <code>capslock</code>, <code>esc</code>, <code>escape</code>, <code>space</code>, <code>pageup</code>, <code>pagedown</code>, <code>end</code>, <code>home</code>, <code>left</code>, <code>up</code>, <code>right</code>, <code>down</code>, <code>ins</code>, and <code>del</code>.</p>
+            <p>Any other key you should be able to reference by name like <code>a</code>, <code>/</code>, <code>$</code>, <code>*</code>, or <code>=</code>.</p>
+        </details>
+    </div>
 
-        <div id="exportBlock" class="block" style="display: none;">
-            <h4>Save or copy this json to export:</h4>
-            <div class="form-inline text-left ">
-                <textarea id="txtFormJson"></textarea>
-                <button class="btn" id="btnExportClose">Close</button>
-            </div>
-        </div>
-		
-		
-        <div id="importBlock" class="block" style="display: none;">
-            <h4>Paste json to import:</h4>
-            <div class="form-inline text-left ">
-                <textarea id="txtImportFormJson" rows="10" style="width: 400px;margin-bottom: 10px;"></textarea>
-                <button class="btn btn-primary" id="btnImportSave">Save</button>
-                <button class="btn" id="btnImportClose">Close</button>
-            </div>
-        </div>
-    </body>
+    <div id="exportBlock" class="block" hidden>
+        <h4 id="hExport">Save or copy this JSON to export. It is not encrypted:</h4>
+        <textarea id="txtFormJson" rows="5" readonly aria-labelledby="hExport"></textarea>
+        <button type="button" class="btn" id="btnExportClose">Close</button>
+    </div>
+
+    <div id="importBlock" class="block" hidden>
+        <h4 id="hImport">Paste JSON to import:</h4>
+        <textarea id="txtImportFormJson" rows="10" aria-labelledby="hImport"></textarea>
+        <button type="button" class="btn btn-primary" id="btnImportSave">Save</button>
+        <button type="button" class="btn" id="btnImportClose">Close</button>
+    </div>
+</body>
 </html>

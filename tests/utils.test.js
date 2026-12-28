@@ -1,11 +1,7 @@
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 
-// parseUri must be on globalThis before utils.js is required
-const { parseUri } = require('../javascripts/parseuri.js');
-globalThis.parseUri = parseUri;
-
-const { fits, getSetsForCurrentUrl, FILTER_BY_DOMAIN, FILTER_BY_PATH, FILTER_BY_FULL } = require('../javascripts/utils.js');
+const { fits, normalizeHotkey, getAllSets, getSetsForCurrentUrl, FILTER_BY_DOMAIN, FILTER_BY_PATH, FILTER_BY_FULL } = require('../javascripts/utils.js');
 
 import { createChromeMock } from './helpers/chrome-mock.js';
 
@@ -57,8 +53,111 @@ describe('fits()', () => {
         });
     });
 
-    it('unknown filter value returns true (fallback)', () => {
-        expect(fits('https://example.com', 'https://other.com', 'unknown')).toBe(true);
+    it('unknown filter value falls back to domain matching', () => {
+        expect(fits('https://example.com', 'https://other.com', 'unknown')).toBe(false);
+        expect(fits('https://example.com/a', 'https://example.com/b', 'unknown')).toBe(true);
+    });
+
+    // The previous regex parser read "bank.com" as the host of all of these
+    it.each([
+        'https://evil.com/x@bank.com/',
+        'https://evil.com/?q=@bank.com',
+        'https://evil.com/#@bank.com',
+        'https://bank.com@evil.com/',
+        'https://bank.com.evil.com/',
+    ])('does not match a bank.com set on %s', (url) => {
+        for (const filter of [FILTER_BY_DOMAIN, FILTER_BY_PATH, FILTER_BY_FULL]) {
+            expect(fits(url, 'https://bank.com/', filter)).toBe(false);
+        }
+    });
+
+    it('distinguishes protocols when filtering by path', () => {
+        expect(fits('http://example.com/a', 'https://example.com/a', FILTER_BY_PATH)).toBe(false);
+    });
+
+    it('accepts stored URLs without a scheme', () => {
+        expect(fits('https://example.com/a', 'example.com', FILTER_BY_DOMAIN)).toBe(true);
+        expect(fits('http://localhost:3000/a', 'localhost:3000', FILTER_BY_DOMAIN)).toBe(true);
+        for (const filter of [FILTER_BY_PATH, FILTER_BY_FULL]) {
+            expect(fits('http://localhost:3000/a', 'localhost:3000/a', filter)).toBe(true);
+            expect(fits('https://example.com/a', 'example.com/b', filter)).toBe(false);
+        }
+    });
+
+    it('matches file URLs only against other file URLs', () => {
+        expect(fits('file:///home/a.html', 'file:///home/b.html', FILTER_BY_DOMAIN)).toBe(true);
+        expect(fits('file:///home/a.html', 'file:///home/b.html', FILTER_BY_PATH)).toBe(false);
+        expect(fits('https://example.com/', 'file:///home/a.html', FILTER_BY_DOMAIN)).toBe(false);
+    });
+
+    it('never matches an unparseable URL', () => {
+        expect(fits('https://example.com', 'http://', FILTER_BY_DOMAIN)).toBe(false);
+    });
+});
+
+describe('getAllSets()', () => {
+    it('returns every set with its key, whatever the key format, and skips other data', () => {
+        globalThis.chrome = createChromeMock({
+            filter: FILTER_BY_PATH,
+            'set_1': { name: 'A', url: 'https://a.com' },
+            '123456': { name: 'Old key format', url: 'https://b.com' },
+            junk: 'text',
+            empty: null,
+        });
+        const callback = vi.fn();
+        getAllSets(callback);
+        const [sets, filter] = callback.mock.calls[0];
+        expect(sets.map(s => s.key).sort()).toEqual(['123456', 'set_1']);
+        expect(filter).toBe(FILTER_BY_PATH);
+    });
+
+    it('returns an empty list when storage fails', () => {
+        globalThis.chrome = createChromeMock({});
+        chrome.storage.local.get = vi.fn((_keys, cb) => {
+            chrome.runtime.lastError = { message: 'storage failure' };
+            cb(undefined);
+            chrome.runtime.lastError = null;
+        });
+        const callback = vi.fn();
+        getAllSets(callback);
+        expect(callback).toHaveBeenCalledWith([], FILTER_BY_DOMAIN);
+    });
+});
+
+describe('normalizeHotkey()', () => {
+    it.each([
+        ['', ''],
+        ['   ', ''],
+        ['ctrl+shift+f', 'ctrl+shift+f'],
+        ['Ctrl+Shift+F', 'ctrl+shift+f'],
+        ['Alt + f', 'alt+f'],
+        ['control+f', 'ctrl+f'],
+        ['cmd+shift+K', 'command+shift+k'],
+        ['opt+l', 'option+l'],
+        ['ctrl+F', 'ctrl+f'],
+        ['ctrl+ctrl+f', 'ctrl+f'],
+        ['ctrl++', 'ctrl+plus'],
+        ['ctrl + +', 'ctrl+plus'],
+        ['Enter', 'enter'],
+        ['Shift+Enter', 'shift+enter'],
+        ['g i', 'g i'],
+        ['F', 'F'],
+        ['?', '?'],
+        ['+', '+'],
+    ])('normalizes %j to %j', (input, expected) => {
+        expect(normalizeHotkey(input)).toEqual({ hotkey: expected });
+    });
+
+    it.each([
+        ['super+f', /unknown modifier "super"/],
+        ['foo+a', /unknown modifier "foo"/],
+        ['a+b', /unknown modifier "a"/],
+        ['ctrl+', /missing key/],
+        ['+a', /invalid hotkey syntax/],
+        ['ctrl++a', /invalid hotkey syntax/],
+        ['++', /invalid hotkey syntax/],
+    ])('rejects %j', (input, pattern) => {
+        expect(normalizeHotkey(input).error).toMatch(pattern);
     });
 });
 
