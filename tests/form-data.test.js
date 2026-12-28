@@ -223,6 +223,16 @@ describe('fillFields()', () => {
         expect(events).toEqual(['input', 'change', 'blur']);
     });
 
+    it('skips a single select when the saved option does not exist', () => {
+        render('<select name="country"><option value="us">US</option><option value="de" selected>DE</option></select>');
+        const select = $('[name=country]');
+        const events = recordEvents(select);
+        fill({ country: 'fr' });
+        expect(select.value).toBe('de');
+        expect(select.selectedIndex).toBe(1);
+        expect(events).toEqual([]);
+    });
+
     it('fires no events on fields without a saved value', () => {
         render(`<input name="a"><textarea name="b"></textarea><select name="c"><option>1</option></select>
             <input type="checkbox" name="d"><input name="g"><input name="g">`);

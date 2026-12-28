@@ -1,7 +1,7 @@
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 
-const { fits, getAllSets, getSetsForCurrentUrl, FILTER_BY_DOMAIN, FILTER_BY_PATH, FILTER_BY_FULL } = require('../javascripts/utils.js');
+const { fits, normalizeHotkey, getAllSets, getSetsForCurrentUrl, FILTER_BY_DOMAIN, FILTER_BY_PATH, FILTER_BY_FULL } = require('../javascripts/utils.js');
 
 import { createChromeMock } from './helpers/chrome-mock.js';
 
@@ -109,6 +109,55 @@ describe('getAllSets()', () => {
         const [sets, filter] = callback.mock.calls[0];
         expect(sets.map(s => s.key).sort()).toEqual(['123456', 'set_1']);
         expect(filter).toBe(FILTER_BY_PATH);
+    });
+
+    it('returns an empty list when storage fails', () => {
+        globalThis.chrome = createChromeMock({});
+        chrome.storage.local.get = vi.fn((_keys, cb) => {
+            chrome.runtime.lastError = { message: 'storage failure' };
+            cb(undefined);
+            chrome.runtime.lastError = null;
+        });
+        const callback = vi.fn();
+        getAllSets(callback);
+        expect(callback).toHaveBeenCalledWith([], FILTER_BY_DOMAIN);
+    });
+});
+
+describe('normalizeHotkey()', () => {
+    it.each([
+        ['', ''],
+        ['   ', ''],
+        ['ctrl+shift+f', 'ctrl+shift+f'],
+        ['Ctrl+Shift+F', 'ctrl+shift+f'],
+        ['Alt + f', 'alt+f'],
+        ['control+f', 'ctrl+f'],
+        ['cmd+shift+K', 'command+shift+k'],
+        ['opt+l', 'option+l'],
+        ['ctrl+F', 'ctrl+f'],
+        ['ctrl+ctrl+f', 'ctrl+f'],
+        ['ctrl++', 'ctrl+plus'],
+        ['ctrl + +', 'ctrl+plus'],
+        ['Enter', 'enter'],
+        ['Shift+Enter', 'shift+enter'],
+        ['g i', 'g i'],
+        ['F', 'F'],
+        ['?', '?'],
+        ['+', '+'],
+    ])('normalizes %j to %j', (input, expected) => {
+        expect(normalizeHotkey(input)).toEqual({ hotkey: expected });
+    });
+
+    it.each([
+        ['super+f', /unknown modifier "super"/],
+        ['foo+a', /unknown modifier "foo"/],
+        ['a+b', /unknown modifier "a"/],
+        ['ctrl+', /missing key/],
+        ['+a', /invalid hotkey syntax/],
+        ['ctrl++a', /invalid hotkey syntax/],
+        ['++', /invalid hotkey syntax/],
+    ])('rejects %j', (input, pattern) => {
+        expect(normalizeHotkey(input).error).toMatch(pattern);
     });
 });
 

@@ -148,3 +148,18 @@ test('expands random parameters and leaves other braces alone', async ({ ext, se
     await expect(field(target.page, 'f_text')).toHaveValue(/^id-\d{4}$/);
     await expect(field(target.page, 'f_search')).toHaveValue('{unknown}');
 });
+
+test('leaves a dropdown unchanged when its saved option no longer exists', async ({ ext, server }) => {
+    const url = `${server.ip}/form`;
+    await ext.seed({ set_1: makeSet(url, { f_select: 'deleted-option', f_text: 'ok' }) });
+    const target = await ext.openTarget(url);
+    const { page } = target;
+    await field(page, 'f_select').selectOption('red');
+    await page.evaluate(() => { window.events.length = 0; });
+
+    await ext.restore(await ext.openPopup(target), 'set');
+
+    await expect(field(page, 'f_text')).toHaveValue('ok');
+    await expect(field(page, 'f_select')).toHaveValue('red');
+    expect(await page.evaluate(() => window.events)).toEqual(['f_text:input', 'f_text:change']);
+});

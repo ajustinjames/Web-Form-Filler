@@ -6,6 +6,68 @@ var FILTER_BY_FULL = 'full';
 
 var FILTER_KEY = 'filter';
 
+var HOTKEY_MODIFIER_ALIASES = {
+    control: 'ctrl',
+    cmd: 'command',
+    opt: 'option',
+};
+
+var VALID_HOTKEY_MODIFIERS = ['shift', 'ctrl', 'alt', 'option', 'meta', 'command', 'mod'];
+
+// Normalizes a Mousetrap hotkey string, or returns { error } if it has unknown modifiers or bad syntax.
+function normalizeHotkey(value) {
+    var trimmed = typeof value === 'string' ? value.trim() : '';
+
+    if (!trimmed) {
+        return { hotkey: '' };
+    }
+
+    var steps = trimmed.replace(/\s*\+\s*/g, '+').replace(/\s+/g, ' ').split(' ');
+    var normalized = [];
+
+    for (var i = 0; i < steps.length; i++) {
+        var step = steps[i];
+
+        if (step === '+') {
+            normalized.push('+');
+            continue;
+        }
+
+        // Trailing "++" represents modifier + the "+" key (e.g. "ctrl++" -> "ctrl+plus")
+        var parts = step.replace(/\+\+$/, '+plus').split('+');
+        var key = parts[parts.length - 1];
+        var modifiers = parts.slice(0, -1);
+
+        if (!key) {
+            return { error: 'missing key after "+"' };
+        }
+
+        var normalizedModifiers = [];
+        for (var j = 0; j < modifiers.length; j++) {
+            var raw = modifiers[j];
+            var mod = raw.toLowerCase();
+            mod = Object.hasOwn(HOTKEY_MODIFIER_ALIASES, mod) ? HOTKEY_MODIFIER_ALIASES[mod] : mod;
+
+            if (!VALID_HOTKEY_MODIFIERS.includes(mod)) {
+                return { error: raw ? 'unknown modifier "' + raw + '"' : 'invalid hotkey syntax' };
+            }
+            if (!normalizedModifiers.includes(mod)) {
+                normalizedModifiers.push(mod);
+            }
+        }
+
+        // Single uppercase letters like "F" are valid standalone shifted keys in Mousetrap,
+        // but with modifiers or multi-character key names Mousetrap expects lowercase.
+        if (normalizedModifiers.length > 0 || key.length > 1) {
+            key = key.toLowerCase();
+        }
+
+        normalized.push(normalizedModifiers.concat(key).join('+'));
+    }
+
+    return { hotkey: normalized.join(' ') };
+}
+
 // Uses the browser's own URL parser: matching decides which pages may receive
 // saved data, so it must never disagree with the browser about a page's host.
 function parseUrl(value, defaultProtocol) {
@@ -58,6 +120,11 @@ function isSet(key, value) {
 
 function getAllSets(callback) {
     chrome.storage.local.get(null, function (items) {
+        if ((chrome.runtime && chrome.runtime.lastError) || !items) {
+            callback([], FILTER_BY_DOMAIN);
+            return;
+        }
+
         var sets = Object.keys(items)
             .filter(function (key) { return isSet(key, items[key]); })
             .map(function (key) { return Object.assign({}, items[key], { key: key }); });
@@ -74,4 +141,4 @@ function getSetsForCurrentUrl(url, callback) {
     });
 }
 
-if (typeof module !== 'undefined') module.exports = { fits, isSet, getAllSets, getSetsForCurrentUrl, FILTER_BY_DOMAIN, FILTER_BY_PATH, FILTER_BY_FULL, FILTER_KEY };
+if (typeof module !== 'undefined') module.exports = { fits, isSet, normalizeHotkey, getAllSets, getSetsForCurrentUrl, FILTER_BY_DOMAIN, FILTER_BY_PATH, FILTER_BY_FULL, FILTER_KEY };

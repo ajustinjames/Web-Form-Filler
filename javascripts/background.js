@@ -3,14 +3,16 @@ if (typeof importScripts !== 'undefined') importScripts('utils.js', 'encryption.
 function getHotkeys(url, callback) {
     getSetsForCurrentUrl(url, function (sets) {
         callback(sets
-            .map(function (set) { return set.hotkey; })
+            .map(function (set) { return normalizeHotkey(set.hotkey).hotkey; })
             .filter(Boolean));
     });
 }
 
 function getSetByHotkey(url, hotkey, callback) {
     getSetsForCurrentUrl(url, function (sets) {
-        callback(sets.find(function (set) { return set.hotkey === hotkey; }) || null);
+        callback(sets.find(function (set) {
+            return normalizeHotkey(set.hotkey).hotkey === hotkey;
+        }) || null);
     });
 }
 

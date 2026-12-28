@@ -40,3 +40,23 @@ test('sets of earlier versions are encrypted and still work', async ({ ext, serv
     await target.page.bringToFront();
     await pressUntilFilled(target.page, 'Control+Shift+Y', first, SECRET);
 });
+
+test('upgraded users without stored consent can restore old sets and are asked before saving a new one', async ({ ext, server }) => {
+    const url = `${server.ip}/pair`;
+    const old = makeSet(url, { first: SECRET }, { name: 'before-upgrade' });
+    await ext.worker.evaluate((data) => chrome.storage.local.set(data), { set_1: old });
+    const target = await ext.openTarget(url);
+    const popup = await ext.openPopup(target);
+
+    await expect.poll(() => rawStorage(ext)).not.toContain(SECRET);
+    await ext.restore(popup, 'before-upgrade');
+    await expect(target.page.locator('#first')).toHaveValue(SECRET);
+
+    await target.page.locator('#second').fill('new-value');
+    const popup2 = await ext.openPopup(target);
+    await popup2.getByRole('button', { name: 'Save form' }).click();
+    await expect(popup2.locator('#consentBlock')).toBeVisible();
+    await popup2.getByRole('button', { name: 'Agree and continue' }).click();
+    await expect(popup2.locator('#sets tbody tr')).toHaveCount(2);
+    expect(await rawStorage(ext)).not.toContain('new-value');
+});

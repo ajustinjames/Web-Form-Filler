@@ -6,8 +6,9 @@ var CONSENT_KEY = 'consent';
 // Key of the set whose hotkey is being edited
 var editedKey = null;
 
-// What to continue with after the user agreed
+// What to continue with after the user agreed, or restore if cancelled
 var afterConsent = null;
+var onConsentCancel = null;
 
 var latestRefresh = 0;
 
@@ -106,7 +107,13 @@ function updateSet(key, changes, callback) {
 function getDecryptedSet(key, callback) {
     queueStorage(async function () {
         var set = await readSet(key);
-        return set.encrypted ? decryptSet(await getKey(), set) : set;
+        if (!set.encrypted) return set;
+
+        var keyText = await readKeyText();
+        if (!keyText) {
+            throw new Error('encryption key is missing; "' + set.name + '" cannot be decrypted');
+        }
+        return decryptSet(await importKey(keyText), set);
     }, callback);
 }
 
@@ -167,22 +174,21 @@ function encryptOldSets() {
         if (!old.length) return;
 
         var key = await getKey();
-        var changes = {};
         for (var [id, set] of old) {
-            changes[id] = await encryptAndCheck(key, set);
+            await callStorage('set', { [id]: await encryptAndCheck(key, set) });
         }
-        await callStorage('set', changes);
     });
 }
 
 // Nothing is saved before the user has agreed to it.
-function withConsent(callback) {
+function withConsent(callback, onCancel) {
     queueStorage(function () { return callStorage('get', CONSENT_KEY); }, function (items) {
         if (items[CONSENT_KEY]) {
             callback();
             return;
         }
         afterConsent = callback;
+        onConsentCancel = onCancel || null;
         hideBlocks();
         byId('consentBlock').hidden = false;
         byId('btnConsent').focus();
@@ -190,10 +196,21 @@ function withConsent(callback) {
 }
 
 function giveConsent() {
+    var next = afterConsent;
+    afterConsent = null;
+    onConsentCancel = null;
     hideBlocks();
     queueStorage(function () {
         return callStorage('set', { [CONSENT_KEY]: new Date().toISOString() });
-    }, function () { afterConsent(); });
+    }, function () { if (next) next(); });
+}
+
+function cancelConsent() {
+    var onCancel = onConsentCancel;
+    afterConsent = null;
+    onConsentCancel = null;
+    hideBlocks();
+    if (onCancel) onCancel();
 }
 
 /* Current page */
@@ -447,6 +464,12 @@ function findImportProblem(set) {
     if (!isValidContent(set.content)) {
         return '"content" is not valid form data';
     }
+    if (set.hotkey) {
+        var hotkeyCheck = normalizeHotkey(set.hotkey);
+        if (hotkeyCheck.error) {
+            return '"hotkey" is not valid (' + hotkeyCheck.error + ')';
+        }
+    }
     return null;
 }
 
@@ -502,11 +525,18 @@ function importSet() {
         return;
     }
 
+    if (set.hotkey) {
+        set = Object.assign({}, set, { hotkey: normalizeHotkey(set.hotkey).hotkey });
+    }
+
     withConsent(function () {
         addSet(getRandomStorageId(), set, function () {
             hideBlocks();
             refreshSetsList();
         });
+    }, function () {
+        byId('importBlock').hidden = false;
+        byId('txtImportFormJson').focus();
     });
 }
 
@@ -603,8 +633,16 @@ function closeHotkeyEditor() {
 }
 
 function saveHotkey() {
+    var result = normalizeHotkey(byId('txtHotkey').value);
+
+    if (result.error) {
+        showError('Invalid hotkey: ' + result.error + '.');
+        byId('txtHotkey').focus();
+        return;
+    }
+
     closeHotkeyEditor();
-    updateSet(editedKey, { hotkey: byId('txtHotkey').value.trim() }, refreshSetsList);
+    updateSet(editedKey, { hotkey: result.hotkey }, refreshSetsList);
 }
 
 function editName(key, cell) {
@@ -693,7 +731,7 @@ function init() {
     onClick('import', function () { openBlock('importBlock', 'txtImportFormJson', ''); });
     onClick('btnImportSave', importSet);
     onClick('btnConsent', giveConsent);
-    onClick('btnConsentCancel', hideBlocks);
+    onClick('btnConsentCancel', cancelConsent);
     onClick('btnImportClose', hideBlocks);
     onClick('btnExportClose', hideBlocks);
     onClick('btnHotkeySave', saveHotkey);

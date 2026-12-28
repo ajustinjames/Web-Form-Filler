@@ -54,6 +54,21 @@ describe('getHotkeys()', () => {
             });
         });
     });
+
+    it('normalizes legacy hotkeys and skips invalid ones', () => {
+        globalThis.chrome = createChromeMock({
+            filter: FILTER_BY_DOMAIN,
+            'set_1': { name: 'A', url: 'https://example.com', content: '{}', hotkey: 'Ctrl+Shift+F' },
+            'set_2': { name: 'B', url: 'https://example.com', content: '{}', hotkey: 'control+2' },
+            'set_3': { name: 'C', url: 'https://example.com', content: '{}', hotkey: 'super+x' },
+        });
+        return new Promise((resolve) => {
+            getHotkeys('https://example.com', (hotkeys) => {
+                expect(hotkeys).toEqual(['ctrl+shift+f', 'ctrl+2']);
+                resolve();
+            });
+        });
+    });
 });
 
 describe('handleMessage()', () => {
@@ -113,6 +128,14 @@ describe('handleMessage()', () => {
 
     it('does not hand a set to a page that only mentions the saved host in its URL', async () => {
         expect(await reply({ action: 'hotkey', code: 'ctrl+1', url: 'https://evil.com/?q=@bank.com' })).toBeNull();
+    });
+
+    it('matches legacy unnormalized hotkeys', async () => {
+        globalThis.chrome = createChromeMock({
+            'set_1': { name: 'Bank', url: 'https://bank.com/login', content: '{"pw":"secret"}', hotkey: 'Control+Shift+Y' },
+        });
+        expect(await reply({ action: 'hotkey', code: 'ctrl+shift+y', url: 'https://bank.com/' }))
+            .toEqual(expect.objectContaining({ name: 'Bank', key: 'set_1' }));
     });
 
     it('ignores unknown actions', () => {

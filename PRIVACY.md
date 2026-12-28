@@ -1,6 +1,6 @@
 # Privacy policy
 
-Web Form Filler saves the values of web forms and fills them in again when you ask. This policy covers the browser extension. Last updated: December 22, 2026.
+Web Form Filler saves the values of web forms and fills them in again when you ask. This policy covers the browser extension. Last updated: December 28, 2026.
 
 **In short:** what you save stays in your browser. The extension sends nothing to the developer or anyone else, and has no analytics, ads or tracking.
 

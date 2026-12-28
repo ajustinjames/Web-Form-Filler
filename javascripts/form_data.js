@@ -125,6 +125,14 @@ function writeField(field, value) {
             setChecked(field, value === 'true' || (value !== 'false' && value === field.value));
             break;
 
+        case 'select-one':
+            var optionValue = String(value);
+            if (Array.from(field.options).some(function (option) { return option.value === optionValue; })) {
+                field.value = optionValue;
+                dispatch(field, ['input', 'change', 'blur']);
+            }
+            break;
+
         case 'select-multiple':
             var selected = [].concat(value).map(String);
             Array.from(field.options).forEach(function (option) {

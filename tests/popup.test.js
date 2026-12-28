@@ -369,6 +369,25 @@ describe('hotkey editor', () => {
         expect(cell('set_a', 'hotkey').textContent).toBe('alt+x');
         expect(document.activeElement).toBe(cell('set_a', 'hotkey').querySelector('button'));
     });
+
+    it('normalizes uppercase, spaced and aliased hotkeys', async () => {
+        await openPopup(twoSets());
+        await clickCell('set_a', 'hotkey');
+        $('#txtHotkey').value = ' Control + Shift + F ';
+        await click('#btnHotkeySave');
+        expect(stored().set_a.hotkey).toBe('ctrl+shift+f');
+        expect(cell('set_a', 'hotkey').textContent).toBe('ctrl+shift+f');
+    });
+
+    it('rejects unknown modifiers and keeps the editor open', async () => {
+        await openPopup(twoSets());
+        await clickCell('set_a', 'hotkey');
+        $('#txtHotkey').value = 'super+f';
+        await click('#btnHotkeySave');
+        expect(errorText()).toMatch(/unknown modifier "super"/i);
+        expect(isVisible('#hotkeyBlock')).toBe(true);
+        expect(stored().set_a.hotkey).toBe('ctrl+1');
+    });
 });
 
 describe('auto-submit', () => {
@@ -554,6 +573,13 @@ describe('export and import', () => {
         expect(isVisible('#importBlock')).toBe(true);
         expect($('#txtImportFormJson').value).not.toBe('');
     });
+
+    it('normalizes the hotkey of an imported set', async () => {
+        await openPopup({});
+        await importText(JSON.stringify(createSet({ hotkey: 'Control + Shift + K' })));
+        const [imported] = Object.values(stored());
+        expect(imported.hotkey).toBe('ctrl+shift+k');
+    });
 });
 
 describe('menu', () => {
@@ -625,6 +651,7 @@ describe('findImportProblem()', () => {
         [{ autoSubmit: 'yes' }, '"autoSubmit" must be a boolean'],
         [{ extra: 'x' }, 'unknown field "extra"'],
         [{ url: 'javascript:alert(1)' }, '"url" must be a web address, a file URL or *'],
+        [{ hotkey: 'super+f' }, '"hotkey" is not valid (unknown modifier "super")'],
         [{ content: 'not json' }, contentProblem],
         [{ content: 'null' }, contentProblem],
         [{ content: '["a"]' }, contentProblem],
@@ -688,13 +715,20 @@ describe('consent', () => {
         expect(names()).toHaveLength(2);
     });
 
-    it('is needed for an import as well', async () => {
+    it('is needed for an import as well, and cancelling keeps the pasted JSON', async () => {
+        const json = JSON.stringify(createSet());
         await click('#btnConsentCancel');
         await click('#import');
-        $('#txtImportFormJson').value = JSON.stringify(createSet());
+        $('#txtImportFormJson').value = json;
         await click('#btnImportSave');
         expect(isVisible('#consentBlock')).toBe(true);
         expect(chrome.storageData).toEqual({});
+
+        await click('#btnConsentCancel');
+        expect(isVisible('#importBlock')).toBe(true);
+        expect($('#txtImportFormJson').value).toBe(json);
+
+        await click('#btnImportSave');
         await click('#btnConsent');
         expect(names()).toEqual(['A']);
     });
@@ -756,6 +790,42 @@ describe('encryption', () => {
         const [first, second] = Object.values(chrome.storageData).filter((item) => item.encrypted);
         expect(first.encrypted.iv).not.toBe(second.encrypted.iv);
         expect(first.encrypted.data).not.toBe(second.encrypted.data);
+    });
+
+    it('encrypts one old set at a time so hitting quota partway preserves earlier progress', async () => {
+        const old = {
+            set_a: secretSet({ name: 'A' }),
+            set_b: secretSet({ name: 'B' }),
+            encryptionKey: encryption.createKeyText(),
+        };
+        globalThis.chrome = createAsyncChromeMock(old);
+        const realSet = chrome.storage.local.set;
+        let writes = 0;
+        chrome.storage.local.set = vi.fn((items, cb) => {
+            if (++writes === 2) {
+                chrome.runtime.lastError = { message: 'QUOTA_BYTES quota exceeded' };
+                cb();
+                chrome.runtime.lastError = null;
+                return;
+            }
+            realSet(items, cb);
+        });
+        document.body.innerHTML = popupBody;
+        init();
+        await settle();
+        expect(chrome.storageData.set_a).toHaveProperty('encrypted');
+        expect(chrome.storageData.set_b).toHaveProperty('content');
+        expect(errorText()).toContain('Storage full');
+    });
+
+    it('reports a missing encryption key instead of creating a new one', async () => {
+        await openPopup(twoSets());
+        delete chrome.storageData.encryptionKey;
+        respondWith({});
+        await clickCell('set_a', 'restore');
+        expect(errorText()).toContain('encryption key is missing');
+        expect(chrome.storageData.encryptionKey).toBeUndefined();
+        expect(chrome.tabs.sendMessage).not.toHaveBeenCalled();
     });
 
     it('reports a damaged set instead of filling it', async () => {

@@ -2,7 +2,7 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
-## [3.1.0] - 2026-12-22
+## [3.1.0] - 2026-12-28
 
 **Upgrading:** the Chrome Web Store version updates itself and keeps your sets. For an unpacked install, replace the files in the folder you loaded before and click reload on `chrome://extensions`. Loading a different folder starts with no saved sets, and removing the old copy deletes them. Export important sets first. Saved values are now encrypted, so earlier versions cannot restore them.
 

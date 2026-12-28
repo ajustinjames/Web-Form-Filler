@@ -116,3 +116,31 @@ test('auto-submit clicks the button matching the selector entered in the popup',
     await expect(target.page.locator('#user')).toHaveValue('ada');
     await expect.poll(() => target.page.evaluate(() => window.clicked)).toEqual(['go']);
 });
+
+test('uppercase and aliased hotkeys are normalized, and unknown modifiers are rejected', async ({ ext, server }) => {
+    const url = `${server.ip}/pair`;
+    await ext.seed({
+        set_1: makeSet(url, { first: 'legacy' }, { name: 'legacy', hotkey: 'Ctrl+Shift+U' }),
+        set_2: makeSet(url, { second: 'typed' }, { name: 'typed' }),
+    });
+    const target = await ext.openTarget(url);
+    const { page } = target;
+
+    // Legacy unnormalized hotkey works right away without opening the popup
+    await pressUntilFilled(page, 'Control+Shift+U', page.locator('#first'), 'legacy');
+
+    const popup = await ext.openPopup(target);
+    await row(popup, 'typed').getByRole('button', { name: /^Hotkey:/ }).click();
+    await popup.locator('#txtHotkey').fill('super+y');
+    await popup.locator('#btnHotkeySave').click();
+    await expect(popup.locator('#error')).toContainText('unknown modifier "super"');
+    await expect(popup.locator('#hotkeyBlock')).toBeVisible();
+
+    await popup.locator('#txtHotkey').fill('Control + Shift + Y');
+    await popup.locator('#btnHotkeySave').click();
+    await expect(row(popup, 'typed').getByRole('button', { name: 'Hotkey: ctrl+shift+y' })).toBeVisible();
+    await popup.close();
+    await page.bringToFront();
+
+    await pressUntilFilled(page, 'Control+Shift+Y', page.locator('#second'), 'typed');
+});

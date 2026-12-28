@@ -20,6 +20,7 @@ const utilsGlobals = {
     FILTER_BY_FULL: 'readonly',
     FILTER_KEY: 'readonly',
     isSet: 'readonly',
+    normalizeHotkey: 'readonly',
 };
 
 const encryptionGlobals = {
